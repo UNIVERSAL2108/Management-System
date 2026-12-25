@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SMA Participant ID Cards</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="container id-page">
+    <h1>🥋 SMA Championship — ID Cards</h1>
+
+    <nav class="page-nav no-print">
+      <a href="admin.html">Add Participant</a>
+      <a href="participants.html">Participants</a>
+    </nav>
+
+    <section class="id-tools no-print">
+      <input id="cardSearch" type="search" placeholder="Search by player, ID, coach, academy or category..." />
+      <select id="coachFilter">
+        <option value="">All coaches</option>
+      </select>
+      <div class="id-actions">
+        <button id="printAllBtn" type="button">Print All Cards</button>
+        <button id="printCoachBtn" type="button">Print Selected Coach</button>
+      </div>
+      <p id="resultCount" class="result-count">Loading participant cards...</p>
+    </section>
+
+    <section id="cardsGrid" class="cards-grid" aria-live="polite"></section>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script type="module" src="id-cards.js"></script>
+</body>
+</html>
