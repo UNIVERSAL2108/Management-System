@@ -399,49 +399,16 @@ addBtn.addEventListener(
         }
       );
 
-      // QR
-      const qrContainer =
-        document.getElementById(
-          "qrContainer"
-        );
-
-      qrContainer.innerHTML =
-        `
-        <h3>
-          QR for ${name}
-        </h3>
-
-        <div id="qrcode">
-        </div>
-
-        <p>
-          <strong>ID:</strong>
-          ${participantId}
-        </p>
-      `;
-
-      new QRCode(
-        document.getElementById(
-          "qrcode"
-        ),
-        {
-          text:
-            participantId,
-          width: 200,
-          height: 200
-        }
-      );
-
+      // Keep the generated participant ID in Firestore only.
+      // ID cards and QR codes are available from id-cards.html.
       alert(
-`Participant Added!
-
-ID: ${participantId}
+`Participant added successfully!
 
 Division: ${division}
-
 Kumite: ${kumiteCategory}
+Kata: ${kataCategory}
 
-Kata: ${kataCategory}`
+Open the ID Cards page to view or print the participant card.`
       );
 
       // Reset fields
