@@ -1,4 +1,3 @@
-
 import { db } from "./firebase.js";
 
 import {
@@ -329,6 +328,60 @@ $("addBtn").addEventListener("click", async () => {
   button.textContent = "Saving...";
 
   try {
+    // Check existing registrations before reserving an ID or saving.
+    const participantsSnapshot = await getDocs(
+      collection(db, "participants")
+    );
+
+    const existingParticipants = participantsSnapshot.docs.map(item => ({
+      firestoreId: item.id,
+      ...item.data()
+    }));
+
+    const newParticipant = {
+      name,
+      age,
+      weight,
+      coach,
+      academy,
+      gender,
+      eventType
+    };
+
+    const exactMatch = existingParticipants.find(existing =>
+      participantSignature(existing) === participantSignature(newParticipant)
+    );
+
+    const likelyMatch = exactMatch || existingParticipants.find(existing =>
+      participantIdentityKey(existing) === participantIdentityKey(newParticipant)
+    );
+
+    if (likelyMatch) {
+      const matchType = exactMatch
+        ? "Exact duplicate"
+        : "Possible duplicate";
+
+      const details =
+        `Name: ${likelyMatch.name || "N/A"}\n` +
+        `Age: ${likelyMatch.age ?? "N/A"}\n` +
+        `Gender: ${likelyMatch.gender || "N/A"}\n` +
+        `Academy: ${likelyMatch.academy || "N/A"}\n` +
+        `Coach: ${likelyMatch.coach || "N/A"}\n` +
+        `Participant ID: ${likelyMatch.participantId || "N/A"}`;
+
+      const addAnyway = confirm(
+        `${matchType} participant found.\n\n` +
+        `${details}\n\n` +
+        "Do you still want to register this participant?"
+      );
+
+      if (!addAnyway) {
+        $("registrationMessage").textContent =
+          "Registration cancelled. Existing matching participant was not changed.";
+        return;
+      }
+    }
+
     const settingsSnapshot = await getDoc(
       doc(db, "appSettings", "championship")
     );
@@ -435,6 +488,23 @@ function participantSignature(person) {
   ].map(value => String(value ?? "").trim().toLowerCase()).join("|");
 }
 
+// Normalized identity match for likely duplicate registrations.
+function normalizeDuplicateValue(value) {
+  return String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
+function participantIdentityKey(person) {
+  return [
+    normalizeDuplicateValue(person.name),
+    Number(person.age),
+    normalizeDuplicateValue(person.gender),
+    normalizeDuplicateValue(person.academy)
+  ].join("|");
+}
+
 function isEmptyRow(row) {
   return Object.values(row).every(
     value => String(value ?? "").trim() === ""
@@ -446,7 +516,8 @@ function isEmptyRow(row) {
 // =====================================
 
 function validateImportRows(rawRows) {
-  const seen = new Set();
+  const seenSignatures = new Set();
+  const seenIdentityKeys = new Set();
 
   return rawRows
     .filter(row => !isEmptyRow(row))
@@ -502,14 +573,22 @@ function validateImportRows(rawRows) {
         errors.push("Event Type must be Kata, Kumite or Both");
       }
 
-      const signature = participantSignature(person);
-
-      if (!errors.length && seen.has(signature)) {
-        errors.push("Duplicate row in uploaded file");
-      }
-
       if (!errors.length) {
-        seen.add(signature);
+        const signature = participantSignature(person);
+        const identityKey = participantIdentityKey(person);
+
+        if (seenSignatures.has(signature)) {
+          errors.push("Exact duplicate row in uploaded file");
+        } else if (seenIdentityKeys.has(identityKey)) {
+          errors.push(
+            "Possible duplicate row: same name, age, gender and academy"
+          );
+        }
+
+        if (!errors.length) {
+          seenSignatures.add(signature);
+          seenIdentityKeys.add(identityKey);
+        }
       }
 
       return {
@@ -673,25 +752,43 @@ $("importParticipantsBtn").addEventListener("click", async () => {
     );
 
     const existingSignatures = new Set();
+    const existingIdentityKeys = new Set();
 
     existingSnapshot.forEach(item => {
-      existingSignatures.add(
-        participantSignature(item.data())
-      );
+      const person = item.data();
+
+      existingSignatures.add(participantSignature(person));
+      existingIdentityKeys.add(participantIdentityKey(person));
     });
 
-    const newRows = validRows.filter(row => {
+    const newRows = [];
+
+    let exactDuplicateCount = 0;
+    let likelyDuplicateCount = 0;
+
+    for (const row of validRows) {
       const signature = participantSignature(row);
+      const identityKey = participantIdentityKey(row);
 
       if (existingSignatures.has(signature)) {
-        return false;
+        exactDuplicateCount++;
+        continue;
       }
 
-      existingSignatures.add(signature);
-      return true;
-    });
+      if (existingIdentityKeys.has(identityKey)) {
+        likelyDuplicateCount++;
+        continue;
+      }
 
-    const skippedCount = validRows.length - newRows.length;
+      newRows.push(row);
+
+      // Prevent another matching row later in this upload.
+      existingSignatures.add(signature);
+      existingIdentityKeys.add(identityKey);
+    }
+
+    const skippedCount =
+      exactDuplicateCount + likelyDuplicateCount;
 
     if (!newRows.length) {
       $("importProgress").textContent =
@@ -771,9 +868,10 @@ $("importParticipantsBtn").addEventListener("click", async () => {
     }
 
     $("importProgress").textContent =
-      `SUCCESS: ${importedCount} participants imported. ` +
-      `${skippedCount} matching records skipped. ` +
-      `${importRows.length - validRows.length} invalid rows excluded.`;
+      `SUCCESS: ${importedCount} participants imported.\n` +
+      `Exact duplicates skipped: ${exactDuplicateCount}\n` +
+      `Likely duplicates skipped: ${likelyDuplicateCount}\n` +
+      `Invalid rows excluded: ${importRows.length - validRows.length}`;
 
     $("importMessage").textContent =
       "Bulk import completed successfully.";
@@ -781,7 +879,8 @@ $("importParticipantsBtn").addEventListener("click", async () => {
     alert(
       `Import completed!\n\n` +
       `Imported: ${importedCount}\n` +
-      `Skipped duplicates: ${skippedCount}\n` +
+      `Exact duplicates skipped: ${exactDuplicateCount}\n` +
+      `Likely duplicates skipped: ${likelyDuplicateCount}\n` +
       `Invalid rows: ${importRows.length - validRows.length}`
     );
 
