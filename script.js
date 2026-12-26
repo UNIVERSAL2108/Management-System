@@ -1,19 +1,30 @@
+
 import { db } from "./firebase.js";
 
 import {
   collection,
   addDoc,
-  getDocs
+  getDocs,
+  doc,
+  getDoc,
+  setDoc,
+  runTransaction
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const addBtn = document.getElementById("addBtn");
+const $ = id => document.getElementById(id);
 
-// =======================
+let settings = {
+  championshipName: "SMA Championship",
+  cardSubtitle: "Official Participant Pass",
+  idPrefix: "SMA",
+  startingNumber: 1
+};
+
+// ===============================
 // DIVISION ENGINE
-// =======================
+// ===============================
 
 function getDivision(age) {
-
   if (age <= 5) return "Under 6";
   if (age <= 7) return "6-7 Years";
   if (age <= 9) return "8-9 Years";
@@ -21,436 +32,380 @@ function getDivision(age) {
   if (age <= 13) return "Sub-Junior";
   if (age <= 15) return "Cadet";
   if (age <= 17) return "Junior";
-
-  // NEW
   if (age <= 20) return "Under 21";
 
   return "Senior";
 }
 
-// =======================
+// ===============================
 // KUMITE CATEGORY ENGINE
-// OFFICIAL KIO 2026
-// =======================
+// ===============================
 
-function getKumiteCategory(
-  age,
-  gender,
-  weight
-) {
-
+function getKumiteCategory(age, gender, weight) {
   const tolerance = 0.2;
 
-  function findCategory(
-    categories
-  ) {
-
-    for (
-      let limit of categories
-    ) {
-
-      if (
-        weight <=
-        limit + tolerance
-      ) {
-
+  function findCategory(categories) {
+    for (const limit of categories) {
+      if (weight <= limit + tolerance) {
         return `-${limit}kg`;
       }
     }
 
-    return `+${
-      categories[
-        categories.length - 1
-      ]
-    }kg`;
+    return `+${categories[categories.length - 1]}kg`;
   }
 
-  // ===================
-  // UNDER 6
-  // ===================
-
-  if (age <= 5) {
-    return findCategory([
-      15,
-      20
-    ]);
-  }
-
-  // ===================
-  // 6–7 YEARS
-  // ===================
-
-  if (age <= 7) {
-    return findCategory([
-      20,
-      25
-    ]);
-  }
-
-  // ===================
-  // 8–9 YEARS
-  // ===================
-
-  if (age <= 9) {
-    return findCategory([
-      25,
-      30,
-      35
-    ]);
-  }
-
-  // ===================
-  // 10–11 YEARS
-  // ===================
-
-  if (age <= 11) {
-    return findCategory([
-      30,
-      35,
-      40,
-      45
-    ]);
-  }
-
-  // ===================
-  // SUB JUNIOR
-  // 12–13
-  // ===================
+  if (age <= 5) return findCategory([15, 20]);
+  if (age <= 7) return findCategory([20, 25]);
+  if (age <= 9) return findCategory([25, 30, 35]);
+  if (age <= 11) return findCategory([30, 35, 40, 45]);
 
   if (age <= 13) {
-
-    if (
+    return findCategory(
       gender === "Male"
-    ) {
-
-      return findCategory([
-        40,
-        45,
-        50,
-        55,
-        60,
-        65
-      ]);
-
-    } else {
-
-      return findCategory([
-        35,
-        40,
-        45,
-        50,
-        55,
-        60
-      ]);
-    }
+        ? [40, 45, 50, 55, 60, 65]
+        : [35, 40, 45, 50, 55, 60]
+    );
   }
-
-  // ===================
-  // CADET 14–15
-  // ===================
 
   if (age <= 15) {
-
-    if (
+    return findCategory(
       gender === "Male"
-    ) {
-
-      return findCategory([
-        52,
-        57,
-        63,
-        70
-      ]);
-
-    } else {
-
-      return findCategory([
-        47,
-        54,
-        61
-      ]);
-    }
+        ? [52, 57, 63, 70]
+        : [47, 54, 61]
+    );
   }
-
-  // ===================
-  // JUNIOR 16–17
-  // ===================
 
   if (age <= 17) {
-
-    if (
+    return findCategory(
       gender === "Male"
-    ) {
-
-      return findCategory([
-        55,
-        61,
-        68,
-        76
-      ]);
-
-    } else {
-
-      return findCategory([
-        48,
-        53,
-        59,
-        66
-      ]);
-    }
+        ? [55, 61, 68, 76]
+        : [48, 53, 59, 66]
+    );
   }
 
-  // ===================
-  // UNDER 21
-  // 18–20
-  // ===================
-
-  if (age <= 20) {
-
-    if (
-      gender === "Male"
-    ) {
-
-      return findCategory([
-        55,
-        60,
-        67,
-        75,
-        84
-      ]);
-
-    } else {
-
-      return findCategory([
-        50,
-        55,
-        61,
-        68
-      ]);
-    }
-  }
-
-  // ===================
-  // SENIOR
-  // 21+
-  // ===================
-
-  if (
+  return findCategory(
     gender === "Male"
-  ) {
-
-    return findCategory([
-      55,
-      60,
-      67,
-      75,
-      84
-    ]);
-
-  } else {
-
-    return findCategory([
-      50,
-      55,
-      61,
-      68
-    ]);
-  }
+      ? [55, 60, 67, 75, 84]
+      : [50, 55, 61, 68]
+  );
 }
 
-// =======================
-// ADD PARTICIPANT
-// =======================
+// ===============================
+// ID CONFIGURATION
+// ===============================
 
-addBtn.addEventListener(
-  "click",
-  async () => {
+function cleanPrefix(value) {
+  return String(value || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]/g, "")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+}
 
-    const name =
-      document
-      .getElementById(
-        "name"
-      )
-      .value.trim();
+function generateId(prefix, number) {
+  return `${prefix}-${String(number).padStart(3, "0")}`;
+}
 
-    const age =
-      Number(
-        document
-        .getElementById(
-          "age"
-        )
-        .value
-      );
+function updatePreview() {
+  const prefix = cleanPrefix($("idPrefix").value) || "SMA";
 
-    const weight =
-      Number(
-        document
-        .getElementById(
-          "weight"
-        )
-        .value
-      );
+  const number = Math.max(
+    1,
+    Number($("startingNumber").value) || 1
+  );
 
-    const coach =
-      document
-      .getElementById(
-        "coach"
-      )
-      .value.trim();
+  $("idPreview").textContent =
+    `Preview: ${generateId(prefix, number)}`;
+}
 
-    const academy =
-      document
-      .getElementById(
-        "academy"
-      )
-      .value.trim();
+// ===============================
+// LOAD SETTINGS
+// ===============================
 
-    const gender =
-      document
-      .getElementById(
-        "gender"
-      )
-      .value;
+async function loadSettings() {
+  const settingsRef = doc(db, "appSettings", "championship");
 
-    const eventType =
-      document
-      .getElementById(
-        "eventType"
-      )
-      .value;
+  const snapshot = await getDoc(settingsRef);
 
-    // Validation
-    if (
-      !name ||
-      !age ||
-      !weight ||
-      !coach ||
-      !academy ||
-      !gender ||
-      !eventType
-    ) {
-
-      alert(
-        "Please fill all fields"
-      );
-
-      return;
-    }
-
-    try {
-
-      const snapshot =
-        await getDocs(
-          collection(
-            db,
-            "participants"
-          )
-        );
-
-      const count =
-        snapshot.size + 1;
-
-      const participantId =
-        `SMA-${String(
-          count
-        ).padStart(
-          3,
-          "0"
-        )}`;
-
-      const division =
-        getDivision(
-          age
-        );
-
-      const kumiteCategory =
-        getKumiteCategory(
-          age,
-          gender,
-          weight
-        );
-
-      const kataCategory =
-        `${division} ${gender} Kata`;
-
-      await addDoc(
-        collection(
-          db,
-          "participants"
-        ),
-        {
-          participantId,
-          name,
-          age,
-          weight,
-          coach,
-          academy,
-          gender,
-          eventType,
-          division,
-          kumiteCategory,
-          kataCategory,
-          checkedIn:
-            false,
-          checkInTime:
-            null,
-          createdAt:
-            new Date()
-        }
-      );
-
-      // Keep the generated participant ID in Firestore only.
-      // ID cards and QR codes are available from id-cards.html.
-      alert(
-`Participant added successfully!
-
-Division: ${division}
-Kumite: ${kumiteCategory}
-Kata: ${kataCategory}
-
-Open the ID Cards page to view or print the participant card.`
-      );
-
-      // Reset fields
-      document.getElementById(
-        "name"
-      ).value = "";
-
-      document.getElementById(
-        "age"
-      ).value = "";
-
-      document.getElementById(
-        "weight"
-      ).value = "";
-
-      document.getElementById(
-        "coach"
-      ).value = "";
-
-      document.getElementById(
-        "academy"
-      ).value = "";
-
-      document.getElementById(
-        "gender"
-      ).value = "";
-
-      document.getElementById(
-        "eventType"
-      ).value = "";
-
-    } catch (
-      error
-    ) {
-
-      console.error(
-        error
-      );
-
-      alert(
-        "Error Adding Participant"
-      );
-    }
+  if (snapshot.exists()) {
+    settings = {
+      ...settings,
+      ...snapshot.data()
+    };
   }
-);
+
+  $("championshipName").value = settings.championshipName;
+  $("cardSubtitle").value = settings.cardSubtitle;
+  $("idPrefix").value = settings.idPrefix;
+  $("startingNumber").value = settings.startingNumber;
+
+  updatePreview();
+}
+
+// ===============================
+// SAVE SETTINGS
+// ===============================
+
+$("idPrefix").addEventListener("input", updatePreview);
+$("startingNumber").addEventListener("input", updatePreview);
+
+$("saveSettingsBtn").addEventListener("click", async () => {
+  const championshipName =
+    $("championshipName").value.trim();
+
+  const cardSubtitle =
+    $("cardSubtitle").value.trim() ||
+    "Official Participant Pass";
+
+  const idPrefix = cleanPrefix($("idPrefix").value);
+
+  const startingNumber =
+    Number($("startingNumber").value);
+
+  if (
+    !championshipName ||
+    !idPrefix ||
+    !Number.isInteger(startingNumber) ||
+    startingNumber < 1
+  ) {
+    $("settingsMessage").textContent =
+      "Enter a valid championship name, prefix and starting number.";
+
+    return;
+  }
+
+  try {
+    const updatedSettings = {
+      championshipName,
+      cardSubtitle,
+      idPrefix,
+      startingNumber,
+      updatedAt: new Date()
+    };
+
+    await setDoc(
+      doc(db, "appSettings", "championship"),
+      updatedSettings,
+      { merge: true }
+    );
+
+    settings = {
+      ...settings,
+      ...updatedSettings
+    };
+
+    $("settingsMessage").textContent =
+      "Settings saved successfully. Existing IDs remain unchanged.";
+
+    updatePreview();
+
+  } catch (error) {
+    console.error(error);
+
+    $("settingsMessage").textContent =
+      "Unable to save settings. Check Firestore permissions.";
+  }
+});
+
+// ===============================
+// SAFE SEQUENTIAL ID GENERATION
+// ===============================
+
+async function generateParticipantId(prefix, startingNumber) {
+
+  const participantsSnapshot = await getDocs(
+    collection(db, "participants")
+  );
+
+  // Find the highest existing number for this prefix.
+  // This also handles migration from the old SMA-001 format.
+  let highestExisting = 0;
+
+  participantsSnapshot.forEach(document => {
+    const id = String(document.data().participantId || "");
+
+    const match = id.match(
+      new RegExp(`^${prefix}-(\\d+)$`, "i")
+    );
+
+    if (match) {
+      highestExisting = Math.max(
+        highestExisting,
+        Number(match[1])
+      );
+    }
+  });
+
+  const counterRef = doc(
+    db,
+    "counters",
+    `participantIds_${prefix}`
+  );
+
+  const nextNumber = await runTransaction(
+    db,
+    async transaction => {
+
+      const counterSnapshot =
+        await transaction.get(counterRef);
+
+      const previousNumber = counterSnapshot.exists()
+        ? Number(counterSnapshot.data().lastNumber || 0)
+        : 0;
+
+      const next = Math.max(
+        highestExisting + 1,
+        previousNumber + 1,
+        startingNumber
+      );
+
+      transaction.set(
+        counterRef,
+        {
+          prefix,
+          lastNumber: next,
+          updatedAt: new Date()
+        },
+        { merge: true }
+      );
+
+      return next;
+    }
+  );
+
+  return generateId(prefix, nextNumber);
+}
+
+// ===============================
+// ADD PARTICIPANT
+// ===============================
+
+$("addBtn").addEventListener("click", async () => {
+
+  const name = $("name").value.trim();
+  const age = Number($("age").value);
+  const weight = Number($("weight").value);
+
+  const coach = $("coach").value.trim();
+  const academy = $("academy").value.trim();
+
+  const gender = $("gender").value;
+  const eventType = $("eventType").value;
+
+  if (
+    !name ||
+    !Number.isInteger(age) ||
+    age < 1 ||
+    !Number.isFinite(weight) ||
+    weight <= 0 ||
+    !coach ||
+    !academy ||
+    !gender ||
+    !eventType
+  ) {
+    $("registrationMessage").textContent =
+      "Please fill all fields correctly.";
+
+    return;
+  }
+
+  const button = $("addBtn");
+
+  button.disabled = true;
+  button.textContent = "Saving...";
+
+  try {
+
+    // Always fetch the latest saved configuration.
+    const settingsSnapshot = await getDoc(
+      doc(db, "appSettings", "championship")
+    );
+
+    const currentSettings = settingsSnapshot.exists()
+      ? { ...settings, ...settingsSnapshot.data() }
+      : settings;
+
+    const prefix = cleanPrefix(currentSettings.idPrefix);
+
+    if (!prefix) {
+      throw new Error("Invalid participant ID prefix.");
+    }
+
+    const participantId = await generateParticipantId(
+      prefix,
+      Number(currentSettings.startingNumber) || 1
+    );
+
+    const division = getDivision(age);
+
+    const kumiteCategory = getKumiteCategory(
+      age,
+      gender,
+      weight
+    );
+
+    const kataCategory = `${division} ${gender} Kata`;
+
+    await addDoc(
+      collection(db, "participants"),
+      {
+        participantId,
+        name,
+        age,
+        weight,
+        coach,
+        academy,
+        gender,
+        eventType,
+
+        division,
+        kumiteCategory,
+        kataCategory,
+
+        checkedIn: false,
+        checkInTime: null,
+
+        createdAt: new Date()
+      }
+    );
+
+    $("registrationMessage").textContent =
+      `Participant registered successfully! ID: ${participantId}`;
+
+    [
+      "name",
+      "age",
+      "weight",
+      "coach",
+      "academy",
+      "gender",
+      "eventType"
+    ].forEach(id => {
+      $(id).value = "";
+    });
+
+  } catch (error) {
+
+    console.error("Registration error:", error);
+
+    $("registrationMessage").textContent =
+      `Registration failed: ${error.message}`;
+
+  } finally {
+
+    button.disabled = false;
+    button.textContent = "Add Participant";
+  }
+});
+
+// ===============================
+// INITIALIZE
+// ===============================
+
+loadSettings().catch(error => {
+  console.error("Settings loading error:", error);
+
+  $("settingsMessage").textContent =
+    "Could not load settings. Check Firestore connection.";
+});
