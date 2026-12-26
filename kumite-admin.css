@@ -1,0 +1,116 @@
+.scanner-app {
+  width: min(95%, 720px);
+  margin: 25px auto;
+}
+
+.scanner-header {
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.scanner-header > p {
+  color: #9ca3af;
+  letter-spacing: 2px;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.pairing-status {
+  display: inline-block;
+  padding: 8px 14px;
+  border-radius: 30px;
+  background: #374151;
+  color: #facc15;
+  font-weight: bold;
+}
+
+.pairing-status.paired {
+  background: #14532d;
+  color: #86efac;
+}
+
+.scanner-panel {
+  background: #1f2937;
+  border: 1px solid #374151;
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 18px;
+}
+
+#reader {
+  width: 100%;
+  max-width: 440px;
+  margin: 18px auto;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+.scanner-message {
+  padding: 12px;
+  border-radius: 8px;
+  background: #111827;
+  color: #d1d5db;
+  text-align: center;
+  margin-top: 14px;
+}
+
+.side-selector {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 18px 0;
+}
+
+.side-button {
+  border: 2px solid transparent;
+  color: white;
+}
+
+.side-button.aka { background: #991b1b; }
+.side-button.ao { background: #1d4ed8; }
+
+.side-button.active {
+  border-color: white;
+  outline: 2px solid #facc15;
+}
+
+.participant-preview,
+.current-match {
+  background: #111827;
+  padding: 16px;
+  border-radius: 10px;
+  margin: 14px 0;
+  line-height: 1.8;
+}
+
+.current-match h3 {
+  color: #facc15;
+  margin-top: 0;
+}
+
+#confirmParticipantBtn {
+  background: #16a34a;
+  color: white;
+}
+
+.danger-button {
+  background: #991b1b;
+  color: white;
+  margin-top: 12px;
+}
+
+.secondary-button {
+  background: #4b5563;
+  color: white;
+  margin-top: 10px;
+}
+
+button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .scanner-panel { padding: 14px; }
+  .scanner-app { width: auto; margin: 12px; }
+}
