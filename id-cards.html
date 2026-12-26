@@ -1,33 +1,493 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SMA Participant ID Cards</title>
+  <title>Championship ID Cards & Reports</title>
   <link rel="stylesheet" href="style.css" />
+
+  <style>
+    .id-page {
+      max-width: 1200px;
+    }
+
+    .id-tools {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 12px;
+      margin: 20px 0;
+    }
+
+    .id-tools input,
+    .id-tools select {
+      margin: 0;
+    }
+
+    .id-actions,
+    .report-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      grid-column: 1 / -1;
+    }
+
+    .id-actions button,
+    .report-actions button {
+      width: auto;
+      flex: 1;
+      min-width: 160px;
+    }
+
+    .section-title {
+      margin-top: 32px;
+      color: #facc15;
+    }
+
+    .result-count {
+      grid-column: 1 / -1;
+      color: #d1d5db;
+    }
+
+    .cards-grid {
+      display: block;
+    }
+
+    .print-sheet {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(2, minmax(0, 1fr));
+      gap: 8mm;
+      width: 100%;
+      margin: 20px auto;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    .participant-id-card {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+      height: 125mm;
+      box-sizing: border-box;
+      background: #fff;
+      color: #111827;
+      border: 1px dashed #64748b;
+      border-radius: 4px;
+      padding: 5mm;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .id-card-header {
+      background: #111827;
+      color: #facc15;
+      padding: 10px;
+      text-align: center;
+      border-radius: 4px;
+    }
+
+    .id-card-brand {
+      font-size: 17px;
+      font-weight: 800;
+      text-transform: uppercase;
+      line-height: 1.25;
+    }
+
+    .id-card-subtitle {
+      display: block;
+      color: white;
+      font-size: 10px;
+      margin-top: 4px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .id-card-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 31mm;
+      gap: 4mm;
+      flex: 1;
+      min-height: 0;
+      padding-top: 5mm;
+    }
+
+    .id-card-details {
+      min-width: 0;
+    }
+
+    .id-player-name {
+      font-size: 18px;
+      line-height: 1.2;
+      margin: 0 0 5mm;
+      overflow-wrap: anywhere;
+      color: #111827;
+    }
+
+    .id-field {
+      margin-bottom: 3mm;
+      min-width: 0;
+    }
+
+    .id-field-label {
+      display: block;
+      color: #64748b;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: .5px;
+      margin-bottom: 1px;
+    }
+
+    .id-field strong {
+      display: block;
+      color: #111827;
+      font-size: 12px;
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+    }
+
+    .id-number strong {
+      color: #b45309;
+      font-size: 15px;
+    }
+
+    .id-photo {
+      width: 30mm;
+      height: 38mm;
+      border: 1px solid #94a3b8;
+      background: #f1f5f9;
+      color: #64748b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-size: 10px;
+      padding: 2mm;
+      box-sizing: border-box;
+    }
+
+    .id-qr-wrap {
+      margin-top: 5mm;
+      text-align: center;
+    }
+
+    .id-qr {
+      width: 27mm;
+      height: 27mm;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .id-qr img,
+    .id-qr canvas {
+      width: 27mm !important;
+      height: 27mm !important;
+      display: block;
+    }
+
+    .id-qr-wrap small {
+      display: block;
+      font-size: 8px;
+      font-weight: bold;
+      margin-top: 2mm;
+    }
+
+    .id-card-footer {
+      border-top: 1px solid #cbd5e1;
+      padding-top: 3mm;
+      text-align: center;
+      font-size: 9px;
+      font-weight: bold;
+      color: #475569;
+    }
+
+    .empty-cards-message {
+      padding: 20px;
+      text-align: center;
+      color: #d1d5db;
+    }
+
+    .report-preview {
+      overflow-x: auto;
+      margin-top: 20px;
+    }
+
+    .absent-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 0;
+      background: white;
+      color: #111827;
+    }
+
+    .absent-table th,
+    .absent-table td {
+      border: 1px solid #94a3b8;
+      padding: 10px;
+      text-align: left;
+      color: #111827;
+    }
+
+    .absent-table th {
+      background: #e2e8f0;
+      font-size: 12px;
+    }
+
+    .absent-table td {
+      font-size: 12px;
+    }
+
+    .report-heading {
+      display: none;
+    }
+
+    .report-count {
+      color: #d1d5db;
+      margin-top: 10px;
+    }
+
+    .no-print {
+      display: block;
+    }
+
+    @page {
+      size: A4 portrait;
+      margin: 10mm;
+    }
+
+    @media (max-width: 650px) {
+      .id-tools {
+        grid-template-columns: 1fr;
+      }
+
+      .print-sheet {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto;
+      }
+
+      .participant-id-card {
+        height: 125mm;
+      }
+    }
+
+    @media print {
+      html,
+      body {
+        width: 100%;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: white !important;
+        color: black !important;
+        zoom: 100% !important;
+      }
+
+      body {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      body * {
+        visibility: hidden;
+      }
+
+      body.print-cards #cardsGrid,
+      body.print-cards #cardsGrid * {
+        visibility: visible;
+      }
+
+      body.print-report #absentPrintArea,
+      body.print-report #absentPrintArea * {
+        visibility: visible;
+      }
+
+      body.print-cards #cardsGrid {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+      }
+
+      body.print-report #absentPrintArea {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      .print-sheet {
+        width: 190mm;
+        height: 277mm;
+        margin: 0;
+        padding: 0;
+        gap: 8mm;
+        grid-template-columns: repeat(2, 1fr);
+        grid-template-rows: repeat(2, 1fr);
+        break-after: page;
+        page-break-after: always;
+      }
+
+      .print-sheet:last-child {
+        break-after: auto;
+        page-break-after: auto;
+      }
+
+      .participant-id-card {
+        height: auto;
+        width: auto;
+        border: 1px dashed #64748b;
+        border-radius: 0;
+        box-shadow: none;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      .report-heading {
+        display: block;
+        text-align: center;
+        margin: 0 0 8mm;
+        color: black;
+      }
+
+      .report-heading h1 {
+        font-size: 20px;
+        color: black;
+        margin: 0 0 5px;
+      }
+
+      .report-heading p {
+        margin: 0;
+        font-size: 12px;
+      }
+
+      .absent-table {
+        width: 100%;
+        min-width: 0;
+      }
+
+      .absent-table thead {
+        display: table-header-group;
+      }
+
+      .absent-table tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      .absent-table th,
+      .absent-table td {
+        border: 1px solid black;
+        padding: 9px;
+      }
+
+      .absent-table th {
+        background: #e5e7eb !important;
+      }
+    }
+  </style>
 </head>
+
 <body>
   <main class="container id-page">
-    <h1>🥋 SMA Championship — ID Cards</h1>
+    <h1 class="no-print">🥋 Championship Management — ID Cards & Reports</h1>
 
     <nav class="page-nav no-print">
       <a href="admin.html">Add Participant</a>
       <a href="participants.html">Participants</a>
+      <a href="index.html">QR Scanner</a>
     </nav>
 
-    <section class="id-tools no-print">
-      <input id="cardSearch" type="search" placeholder="Search by player, ID, coach, academy or category..." />
-      <select id="coachFilter">
-        <option value="">All coaches</option>
-      </select>
-      <div class="id-actions">
-        <button id="printAllBtn" type="button">Print All Cards</button>
-        <button id="printCoachBtn" type="button">Print Selected Coach</button>
+    <section class="no-print">
+      <h2 class="section-title">Participant ID Cards</h2>
+
+      <div class="id-tools">
+        <input
+          id="cardSearch"
+          type="search"
+          placeholder="Search player, ID, coach, academy or category..."
+        />
+
+        <select id="coachFilter">
+          <option value="">All coaches</option>
+        </select>
+
+        <div class="id-actions">
+          <button id="printAllBtn" type="button">Print All Cards</button>
+          <button id="printCoachBtn" type="button">Print Selected Coach</button>
+        </div>
+
+        <p id="resultCount" class="result-count">Loading participant cards...</p>
       </div>
-      <p id="resultCount" class="result-count">Loading participant cards...</p>
     </section>
 
     <section id="cardsGrid" class="cards-grid" aria-live="polite"></section>
+
+    <section class="no-print">
+      <h2 class="section-title">Absent / Not Checked-in Report</h2>
+
+      <p class="report-count" id="absentCount">
+        Loading absent participants...
+      </p>
+
+      <div class="id-tools">
+        <select id="absentCoachFilter">
+          <option value="">All coaches</option>
+        </select>
+
+        <div class="report-actions">
+          <button id="printAllAbsentBtn" type="button">
+            Print All Absent
+          </button>
+
+          <button id="printCoachAbsentBtn" type="button">
+            Print Absent by Coach
+          </button>
+        </div>
+      </div>
+
+      <div class="report-preview">
+        <table class="absent-table">
+          <thead>
+            <tr>
+              <th>S.No.</th>
+              <th>Student Name</th>
+              <th>Age</th>
+              <th>Weight (kg)</th>
+              <th>Coach Name</th>
+            </tr>
+          </thead>
+          <tbody id="absentPreviewBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="absentPrintArea" hidden>
+      <div class="report-heading">
+        <h1 id="reportChampionshipName">Championship</h1>
+        <p>ABSENT / NOT CHECKED-IN PARTICIPANTS</p>
+      </div>
+
+      <table class="absent-table">
+        <thead>
+          <tr>
+            <th>S.No.</th>
+            <th>Student Name</th>
+            <th>Age</th>
+            <th>Weight (kg)</th>
+            <th>Coach Name</th>
+          </tr>
+        </thead>
+        <tbody id="absentPrintBody"></tbody>
+      </table>
+    </section>
   </main>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
