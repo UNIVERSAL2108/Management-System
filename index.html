@@ -1,18 +1,87 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>SMA Scanner</title>
-
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Championship Check-in</title>
   <link rel="stylesheet" href="style.css">
+
+  <style>
+    .scanner-panel {
+      max-width: 650px;
+      margin: 24px auto;
+      padding: 24px;
+      background: #1f2937;
+      border: 1px solid #374151;
+      border-radius: 14px;
+    }
+
+    #reader {
+      width: 100%;
+      overflow: hidden;
+      border-radius: 10px;
+    }
+
+    #result {
+      margin-top: 20px;
+      padding: 20px;
+      background: #111827;
+      border: 1px solid #374151;
+      border-radius: 10px;
+      text-align: center;
+    }
+
+    .participant-details {
+      margin: 16px 0;
+      text-align: left;
+      line-height: 1.8;
+    }
+
+    .scanner-actions {
+      display: flex;
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .scanner-actions button {
+      flex: 1;
+      width: auto;
+      padding: 12px;
+      cursor: pointer;
+    }
+
+    .confirm-btn {
+      background: #16a34a;
+      color: white;
+      border: none;
+      border-radius: 8px;
+    }
+
+    .cancel-btn {
+      background: #4b5563;
+      color: white;
+      border: none;
+      border-radius: 8px;
+    }
+
+    .scanner-status {
+      color: #9ca3af;
+      font-size: 14px;
+      margin-top: 12px;
+    }
+
+    @media (max-width: 480px) {
+      .scanner-actions {
+        flex-direction: column;
+      }
+    }
+  </style>
 </head>
 
 <body>
-
   <div class="container">
-
-    <h1>🥋 SMA Championship Scanner</h1>
+    <h1>🥋 Championship Check-in</h1>
 
     <nav class="page-nav">
       <a href="admin.html">Add Participant</a>
@@ -20,16 +89,21 @@
       <a href="id-cards.html">ID Cards &amp; QR Codes</a>
     </nav>
 
-    <div id="reader"></div>
+    <section class="scanner-panel">
+      <div id="reader"></div>
 
-    <div id="result">
-      <h2>📷 Waiting for Scan...</h2>
-    </div>
+      <div id="result" aria-live="polite">
+        <h2>📷 Waiting for Scan...</h2>
+        <p>Scan a participant's QR code to begin check-in.</p>
+      </div>
 
+      <p class="scanner-status" id="scannerStatus">
+        Scanner is starting...
+      </p>
+    </section>
   </div>
 
   <script src="https://unpkg.com/html5-qrcode"></script>
   <script type="module" src="scanner.js"></script>
-
 </body>
 </html>
