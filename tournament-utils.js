@@ -1,16 +1,6 @@
 
 // tournament-utils.js
 
-export function escapeHtml(value = "") {
-  return String(value).replace(/[&<>"']/g, char => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  }[char]));
-}
-
 function shuffle(array) {
   const result = [...array];
 
@@ -22,17 +12,40 @@ function shuffle(array) {
   return result;
 }
 
-export function smartPair(players) {
+export function escapeHtml(value = "") {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[char]));
+}
+
+export function fixtureDocumentId(category, eventKey) {
+  const prefix = eventKey === "kata" ? "kata_" : "";
+
+  return (prefix + category)
+    .replaceAll("|", "_")
+    .replaceAll(" ", "");
+}
+
+function nextPowerOfTwo(number) {
+  let value = 2;
+
+  while (value < number) {
+    value *= 2;
+  }
+
+  return value;
+}
+
+function pairPlayers(players) {
   const remaining = shuffle(players);
   const pairs = [];
 
-  while (remaining.length) {
+  while (remaining.length >= 2) {
     const aka = remaining.shift();
-
-    if (!remaining.length) {
-      pairs.push({ aka, ao: null });
-      break;
-    }
 
     let index = remaining.findIndex(player => {
       const sameAcademy =
@@ -55,14 +68,46 @@ export function smartPair(players) {
   return pairs;
 }
 
-function getRoundName(index, total) {
-  if (total === 1 || index === total - 1) return "Final";
+/*
+ * Creates a balanced first round.
+ *
+ * Example:
+ * 5 players = 4 first-round bouts:
+ * 1 actual match + 3 BYEs.
+ */
+export function smartPair(players) {
+  if (!players?.length) return [];
 
-  if (total >= 3 && index === total - 2) {
+  const shuffled = shuffle(players);
+  const bracketSize = nextPowerOfTwo(shuffled.length);
+  const boutCount = bracketSize / 2;
+
+  const byeCount = bracketSize - shuffled.length;
+
+  // Select participants who receive a first-round BYE.
+  const byePlayers = shuffled.splice(0, byeCount);
+
+  // Pair the remaining participants into actual matches.
+  const actualMatches = pairPlayers(shuffled);
+
+  // Each BYE occupies its own first-round bout.
+  const byeMatches = byePlayers.map(player => ({
+    aka: player,
+    ao: null
+  }));
+
+  // Shuffle bout positions so BYEs are distributed across the bracket.
+  return shuffle([...actualMatches, ...byeMatches]);
+}
+
+function getRoundName(index, totalRounds) {
+  if (index === totalRounds - 1) return "Final";
+
+  if (index === totalRounds - 2 && totalRounds >= 3) {
     return "Semi Final";
   }
 
-  if (total >= 4 && index === total - 3) {
+  if (index === totalRounds - 3 && totalRounds >= 4) {
     return "Quarter Final";
   }
 
@@ -70,62 +115,35 @@ function getRoundName(index, total) {
 }
 
 /*
- * Generates all subsequent rounds from the first-round bouts.
- * A BYE is automatically advanced, including cascading BYEs.
+ * Generates every subsequent round.
  */
-export function recomputeDownstream(rounds, fromRound = 0) {
-  for (let r = fromRound + 1; r < rounds.length; r++) {
-    const previousBouts = rounds[r - 1].bouts;
-    const currentBouts = rounds[r].bouts;
-
-    currentBouts.forEach((bout, index) => {
-      const leftParent = previousBouts[index * 2] || null;
-      const rightParent = previousBouts[index * 2 + 1] || null;
-
-      bout.aka = leftParent?.winner || null;
-      bout.ao = rightParent?.winner || null;
-
-      // A missing right parent means this is a structural BYE.
-      bout.isBye = !!leftParent && !rightParent;
-
-      bout.winner = bout.isBye && bout.aka
-        ? bout.aka
-        : null;
-
-      bout.winnerSide = bout.winner ? "AKA" : null;
-    });
-  }
-
-  return rounds;
-}
-
 export function buildRoundsFromFirst(firstRound) {
-  if (!firstRound.length) return [];
-
-  const normalizedFirstRound = firstRound.map((bout, index) => {
-    const aka = bout.aka || null;
-    const ao = bout.ao || null;
-    const isBye = !!aka && !ao;
-
-    return {
-      boutNo: index + 1,
-      aka,
-      ao,
-      isBye,
-      winner: isBye ? aka : (bout.winner || null),
-      winnerSide: isBye ? "AKA" : (bout.winnerSide || null)
-    };
-  });
+  if (!firstRound?.length) return [];
 
   const rounds = [{
     roundName: "Round 1",
-    bouts: normalizedFirstRound
+    bouts: firstRound.map((pair, index) => {
+      const aka = pair.aka || null;
+      const ao = pair.ao || null;
+
+      const isBye = !!aka && !ao;
+
+      return {
+        boutNo: index + 1,
+        aka,
+        ao,
+        isBye,
+        winner: isBye ? aka : null,
+        winnerSide: isBye ? "AKA" : null
+      };
+    })
   }];
 
-  let previousCount = normalizedFirstRound.length;
+  let previousCount = firstRound.length;
 
+  // A balanced first-round bracket always has a power-of-two bout count.
   while (previousCount > 1) {
-    const nextCount = Math.ceil(previousCount / 2);
+    const nextCount = previousCount / 2;
 
     rounds.push({
       roundName: "",
@@ -152,18 +170,45 @@ export function buildRoundsFromFirst(firstRound) {
 }
 
 export function buildRounds(players) {
-  const pairs = smartPair(players);
-
-  const firstRound = pairs.map(pair => ({
-    aka: pair.aka,
-    ao: pair.ao
-  }));
+  const firstRound = smartPair(players);
 
   return buildRoundsFromFirst(firstRound);
 }
 
 /*
- * Keeps existing results while upgrading older fixture documents.
+ * Advances winners into the next round.
+ * A downstream bout is automatically a BYE only if
+ * its second parent bout structurally does not exist.
+ */
+export function recomputeDownstream(rounds, changedRoundIndex) {
+  for (let r = changedRoundIndex + 1; r < rounds.length; r++) {
+    const previousBouts = rounds[r - 1].bouts;
+    const currentBouts = rounds[r].bouts;
+
+    currentBouts.forEach((bout, index) => {
+      const leftParent = previousBouts[index * 2] || null;
+      const rightParent = previousBouts[index * 2 + 1] || null;
+
+      bout.aka = leftParent?.winner || null;
+      bout.ao = rightParent?.winner || null;
+
+      bout.isBye = !!leftParent && !rightParent;
+
+      if (bout.isBye && bout.aka) {
+        bout.winner = bout.aka;
+        bout.winnerSide = "AKA";
+      } else {
+        bout.winner = null;
+        bout.winnerSide = null;
+      }
+    });
+  }
+
+  return rounds;
+}
+
+/*
+ * Normalizes previously stored rounds.
  */
 export function normalizeRounds(rawRounds) {
   const rounds = JSON.parse(JSON.stringify(rawRounds || []));
@@ -187,15 +232,12 @@ export function normalizeRounds(rawRounds) {
   rounds[0].bouts.forEach(bout => {
     if (bout.aka && !bout.ao) {
       bout.isBye = true;
-
-      if (!bout.winner) {
-        bout.winner = bout.aka;
-        bout.winnerSide = "AKA";
-      }
+      bout.winner = bout.aka;
+      bout.winnerSide = "AKA";
     }
   });
 
-  // Fill missing slots from already recorded winners.
+  // Reconnect winners to later rounds.
   for (let r = 1; r < rounds.length; r++) {
     const previous = rounds[r - 1].bouts;
 
@@ -203,19 +245,29 @@ export function normalizeRounds(rawRounds) {
       const leftParent = previous[index * 2] || null;
       const rightParent = previous[index * 2 + 1] || null;
 
-      if (leftParent?.winner) {
-        bout.aka = leftParent.winner;
-      }
+      const nextAka = leftParent?.winner || null;
+      const nextAo = rightParent?.winner || null;
 
-      if (rightParent?.winner) {
-        bout.ao = rightParent.winner;
-      }
+      bout.aka = nextAka;
+      bout.ao = nextAo;
 
       bout.isBye = !!leftParent && !rightParent;
 
-      if (bout.isBye && bout.aka && !bout.winner) {
-        bout.winner = bout.aka;
+      if (bout.isBye && nextAka) {
+        bout.winner = nextAka;
         bout.winnerSide = "AKA";
+      } else {
+        const winnerStillPresent =
+          bout.winner &&
+          (
+            bout.winner.id === nextAka?.id ||
+            bout.winner.id === nextAo?.id
+          );
+
+        if (!winnerStillPresent) {
+          bout.winner = null;
+          bout.winnerSide = null;
+        }
       }
     });
   }
