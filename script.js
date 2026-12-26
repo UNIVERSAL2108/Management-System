@@ -417,4 +417,97 @@ loadSettings().catch(error => {
 
   $("settingsMessage").textContent =
     "Could not load settings. Check Firestore connection.";
+  
+}
+// ===============================
+// DELETE ALL PARTICIPANT DATA
+// ===============================
+
+$("deleteAllParticipantsBtn").addEventListener("click", async () => {
+  const button = $("deleteAllParticipantsBtn");
+  const message = $("deleteDataMessage");
+
+  const confirmation = prompt(
+    "WARNING: This will permanently delete ALL participant records.\n\n" +
+    "Championship settings will remain unchanged.\n\n" +
+    "Type DELETE ALL PARTICIPANTS to continue:"
+  );
+
+  if (confirmation !== "DELETE ALL PARTICIPANTS") {
+    message.textContent = "Deletion cancelled. No data was changed.";
+    return;
+  }
+
+  const finalConfirmation = confirm(
+    "FINAL WARNING:\n\n" +
+    "Are you absolutely sure you want to delete every participant record?"
+  );
+
+  if (!finalConfirmation) {
+    message.textContent = "Deletion cancelled.";
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "Deleting...";
+  message.textContent = "Reading participant records...";
+
+  try {
+    const participantsSnapshot = await getDocs(
+      collection(db, "participants")
+    );
+
+    const countersSnapshot = await getDocs(
+      collection(db, "counters")
+    );
+
+    const documentsToDelete = [
+      ...participantsSnapshot.docs.map(item => item.ref),
+
+      ...countersSnapshot.docs
+        .filter(item => item.id.startsWith("participantIds_"))
+        .map(item => item.ref)
+    ];
+
+    let deletedCount = 0;
+
+    // Firestore batches support a maximum of 500 writes.
+    // Use 400 to stay safely below the limit.
+    for (let i = 0; i < documentsToDelete.length; i += 400) {
+      const batch = writeBatch(db);
+
+      const chunk = documentsToDelete.slice(i, i + 400);
+
+      chunk.forEach(reference => {
+        batch.delete(reference);
+      });
+
+      await batch.commit();
+
+      deletedCount += chunk.length;
+
+      message.textContent =
+        `Deleting data... ${deletedCount}/${documentsToDelete.length} records processed.`;
+    }
+
+    message.textContent =
+      `Successfully deleted ${participantsSnapshot.size} participants and reset their ID counters.`;
+
+    alert(
+      "Participant data has been deleted successfully.\n" +
+      "Championship settings have been preserved."
+    );
+
+  } catch (error) {
+    console.error("Participant deletion error:", error);
+
+    message.textContent =
+      "Deletion failed: " + error.message +
+      ". Check Firestore permissions and verify the remaining records.";
+
+  } finally {
+    button.disabled = false;
+    button.textContent = "Delete All Participant Data";
+  }
 });
+);
