@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tournament & Tatami Manager</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .tatami-panel {
+      background:#111827;
+      border:1px solid #374151;
+      border-radius:14px;
+      padding:20px;
+      margin:20px 0;
+    }
+    .tatami-panel h2 { color:#facc15; }
+    .tatami-form {
+      display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+      gap:12px;
+      align-items:end;
+    }
+    .tatami-form label { display:block; }
+    .tatami-form button { margin-top:8px; }
+    .tatami-list {
+      display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
+      gap:14px;
+    }
+    .tatami-card {
+      background:#1f2937;
+      border:1px solid #4b5563;
+      border-radius:12px;
+      padding:16px;
+    }
+    .tatami-card h3 { color:#facc15; }
+    .qr-output {
+      background:white;
+      padding:12px;
+      width:max-content;
+      max-width:100%;
+      margin:12px auto;
+      border-radius:8px;
+    }
+    .qr-output img { display:block; max-width:100%; }
+    .muted { color:#9ca3af; font-size:13px; }
+    .status-message { margin-top:12px; color:#86efac; }
+    button.secondary { background:#4b5563; color:white; }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+  </style>
+</head>
+<body>
+<main class="container">
+  <h1>🏆 Tournament & Tatami Manager</h1>
+
+  <nav class="page-nav">
+    <a href="command-center.html">Command Center</a>
+    <a href="admin.html">Registration</a>
+    <a href="admin-fixture.html">Kumite Fixtures</a>
+    <a href="index.html">Attendance Scanner</a>
+  </nav>
+
+  <section class="tatami-panel">
+    <h2>Create Tournament</h2>
+    <div class="tatami-form">
+      <label>
+        Tournament name
+        <input id="tournamentName" placeholder="North India Karate Championship 2027">
+      </label>
+      <label>
+        Date
+        <input id="tournamentDate" type="date">
+      </label>
+      <button id="createTournamentBtn">Create Tournament</button>
+    </div>
+    <p id="tournamentMessage" class="status-message" aria-live="polite"></p>
+  </section>
+
+  <section class="tatami-panel">
+    <h2>Manage Tatamis</h2>
+    <label>
+      Select tournament
+      <select id="tournamentSelect">
+        <option value="">Loading tournaments...</option>
+      </select>
+    </label>
+
+    <div class="tatami-form">
+      <label>
+        Tatami name / number
+        <input id="tatamiName" placeholder="Tatami 1">
+      </label>
+      <button id="addTatamiBtn" disabled>Add Tatami</button>
+    </div>
+    <p id="tatamiMessage" class="status-message" aria-live="polite"></p>
+  </section>
+
+  <section class="tatami-panel">
+    <h2>Active Tatamis</h2>
+    <div id="tatamiList" class="tatami-list">
+      <p class="muted">Select a tournament to view its tatamis.</p>
+    </div>
+  </section>
+
+  <section class="tatami-panel">
+    <h2>Scanner Pairing QR</h2>
+    <p class="muted">
+      Generate a pairing QR for a tatami. Scan it using the Kumite Scanner
+      to lock that device to the selected tournament and tatami.
+    </p>
+    <div id="pairingOutput"></div>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script type="module" src="tatami-admin.js"></script>
+</body>
+</html>
