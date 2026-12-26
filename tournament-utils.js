@@ -1,17 +1,6 @@
 
 // tournament-utils.js
 
-function shuffle(array) {
-  const result = [...array];
-
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-
-  return result;
-}
-
 export function escapeHtml(value = "") {
   return String(value).replace(/[&<>"']/g, char => ({
     "&": "&amp;",
@@ -30,6 +19,17 @@ export function fixtureDocumentId(category, eventKey) {
     .replaceAll(" ", "");
 }
 
+function shuffle(array) {
+  const result = [...array];
+
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+
+  return result;
+}
+
 function nextPowerOfTwo(number) {
   let value = 2;
 
@@ -38,66 +38,6 @@ function nextPowerOfTwo(number) {
   }
 
   return value;
-}
-
-function pairPlayers(players) {
-  const remaining = shuffle(players);
-  const pairs = [];
-
-  while (remaining.length >= 2) {
-    const aka = remaining.shift();
-
-    let index = remaining.findIndex(player => {
-      const sameAcademy =
-        !!aka.academy && aka.academy === player.academy;
-
-      const sameCoach =
-        !!aka.coach && aka.coach === player.coach;
-
-      return !sameAcademy && !sameCoach;
-    });
-
-    if (index === -1) index = 0;
-
-    pairs.push({
-      aka,
-      ao: remaining.splice(index, 1)[0]
-    });
-  }
-
-  return pairs;
-}
-
-/*
- * Creates a balanced first round.
- *
- * Example:
- * 5 players = 4 first-round bouts:
- * 1 actual match + 3 BYEs.
- */
-export function smartPair(players) {
-  if (!players?.length) return [];
-
-  const shuffled = shuffle(players);
-  const bracketSize = nextPowerOfTwo(shuffled.length);
-  const boutCount = bracketSize / 2;
-
-  const byeCount = bracketSize - shuffled.length;
-
-  // Select participants who receive a first-round BYE.
-  const byePlayers = shuffled.splice(0, byeCount);
-
-  // Pair the remaining participants into actual matches.
-  const actualMatches = pairPlayers(shuffled);
-
-  // Each BYE occupies its own first-round bout.
-  const byeMatches = byePlayers.map(player => ({
-    aka: player,
-    ao: null
-  }));
-
-  // Shuffle bout positions so BYEs are distributed across the bracket.
-  return shuffle([...actualMatches, ...byeMatches]);
 }
 
 function getRoundName(index, totalRounds) {
@@ -115,7 +55,188 @@ function getRoundName(index, totalRounds) {
 }
 
 /*
- * Generates every subsequent round.
+ * P.Ed. Bye placement sequence:
+ *
+ * 1. Last participant of lower half
+ * 2. First participant of upper half
+ * 3. First participant of lower half
+ * 4. Last participant of upper half
+ * 5. Beside Bye 1
+ * 6. Beside Bye 2
+ * 7. Beside Bye 3
+ * 8. Beside Bye 4
+ *
+ * For the upper half: first, last, second, second-last...
+ * For the lower half: last, first, second-last, second...
+ */
+function createByePositions(upperCount, lowerCount, upperByes, lowerByes) {
+  const upperOrder = [];
+  const lowerOrder = [];
+
+  // Upper half: first, last, second, second-last...
+  let left = 0;
+  let right = upperCount - 1;
+
+  while (left <= right) {
+    upperOrder.push(left++);
+
+    if (left <= right) {
+      upperOrder.push(right--);
+    }
+  }
+
+  // Lower half: last, first, second-last, second...
+  left = 0;
+  right = lowerCount - 1;
+
+  while (left <= right) {
+    lowerOrder.push(right--);
+
+    if (left <= right) {
+      lowerOrder.push(left++);
+    }
+  }
+
+  const upperByePositions = new Set();
+  const lowerByePositions = new Set();
+
+  let upperCursor = 0;
+  let lowerCursor = 0;
+
+  const totalByes = upperByes + lowerByes;
+
+  // The P.Ed. sequence starts in the lower half and alternates.
+  for (let i = 0; i < totalByes; i++) {
+    if (i % 2 === 0) {
+      if (lowerCursor < lowerByes) {
+        lowerByePositions.add(lowerOrder[lowerCursor++]);
+      } else {
+        upperByePositions.add(upperOrder[upperCursor++]);
+      }
+    } else {
+      if (upperCursor < upperByes) {
+        upperByePositions.add(upperOrder[upperCursor++]);
+      } else {
+        lowerByePositions.add(lowerOrder[lowerCursor++]);
+      }
+    }
+  }
+
+  return {
+    upperByePositions,
+    lowerByePositions
+  };
+}
+
+function addByeSlots(players, byePositions) {
+  const slots = [];
+
+  players.forEach((player, index) => {
+    slots.push(player);
+
+    // Empty opponent slot = first-round BYE.
+    if (byePositions.has(index)) {
+      slots.push(null);
+    }
+  });
+
+  return slots;
+}
+
+/*
+ * Creates the first-round bouts using the P.Ed. method.
+ *
+ * A one-time random draw of lots assigns participants
+ * to numbered positions. The BYE formula then determines
+ * exactly which positions receive a BYE.
+ */
+export function smartPair(players) {
+  if (!players?.length) return [];
+
+  if (players.length === 1) {
+    return [{
+      aka: players[0],
+      ao: null
+    }];
+  }
+
+  // Draw of lots.
+  const drawnPlayers = shuffle(players);
+
+  const count = drawnPlayers.length;
+  const bracketSize = nextPowerOfTwo(count);
+  const totalByes = bracketSize - count;
+
+  // P.Ed. upper/lower half division.
+  const upperCount = count % 2 === 0
+    ? count / 2
+    : (count + 1) / 2;
+
+  const lowerCount = count - upperCount;
+
+  const upperPlayers = drawnPlayers.slice(0, upperCount);
+  const lowerPlayers = drawnPlayers.slice(upperCount);
+
+  // P.Ed. Bye distribution formula.
+  let upperByes;
+  let lowerByes;
+
+  if (totalByes % 2 === 0) {
+    upperByes = totalByes / 2;
+    lowerByes = totalByes / 2;
+  } else {
+    upperByes = (totalByes - 1) / 2;
+    lowerByes = (totalByes + 1) / 2;
+  }
+
+  const {
+    upperByePositions,
+    lowerByePositions
+  } = createByePositions(
+    upperCount,
+    lowerCount,
+    upperByes,
+    lowerByes
+  );
+
+  const upperSlots = addByeSlots(
+    upperPlayers,
+    upperByePositions
+  );
+
+  const lowerSlots = addByeSlots(
+    lowerPlayers,
+    lowerByePositions
+  );
+
+  const allSlots = [...upperSlots, ...lowerSlots];
+
+  if (allSlots.length !== bracketSize) {
+    throw new Error(
+      `P.Ed. bracket error: expected ${bracketSize} slots, got ${allSlots.length}.`
+    );
+  }
+
+  const firstRound = [];
+
+  for (let i = 0; i < allSlots.length; i += 2) {
+    let aka = allSlots[i];
+    let ao = allSlots[i + 1];
+
+    // Ensure a BYE is always displayed as AKA vs BYE.
+    if (!aka && ao) {
+      aka = ao;
+      ao = null;
+    }
+
+    firstRound.push({ aka, ao });
+  }
+
+  return firstRound;
+}
+
+/*
+ * Generates all rounds from the first-round P.Ed. fixture.
  */
 export function buildRoundsFromFirst(firstRound) {
   if (!firstRound?.length) return [];
@@ -141,7 +262,6 @@ export function buildRoundsFromFirst(firstRound) {
 
   let previousCount = firstRound.length;
 
-  // A balanced first-round bracket always has a power-of-two bout count.
   while (previousCount > 1) {
     const nextCount = previousCount / 2;
 
@@ -170,15 +290,13 @@ export function buildRoundsFromFirst(firstRound) {
 }
 
 export function buildRounds(players) {
-  const firstRound = smartPair(players);
-
-  return buildRoundsFromFirst(firstRound);
+  return buildRoundsFromFirst(smartPair(players));
 }
 
 /*
- * Advances winners into the next round.
- * A downstream bout is automatically a BYE only if
- * its second parent bout structurally does not exist.
+ * Advances winners through subsequent rounds.
+ * A later-round BYE is possible only if the bracket
+ * structurally has no opponent bout.
  */
 export function recomputeDownstream(rounds, changedRoundIndex) {
   for (let r = changedRoundIndex + 1; r < rounds.length; r++) {
@@ -208,7 +326,7 @@ export function recomputeDownstream(rounds, changedRoundIndex) {
 }
 
 /*
- * Normalizes previously stored rounds.
+ * Repairs previously saved brackets.
  */
 export function normalizeRounds(rawRounds) {
   const rounds = JSON.parse(JSON.stringify(rawRounds || []));
@@ -228,7 +346,7 @@ export function normalizeRounds(rawRounds) {
     }));
   });
 
-  // First-round BYEs automatically advance.
+  // Only first-round BYEs are automatically awarded.
   rounds[0].bouts.forEach(bout => {
     if (bout.aka && !bout.ao) {
       bout.isBye = true;
@@ -237,7 +355,6 @@ export function normalizeRounds(rawRounds) {
     }
   });
 
-  // Reconnect winners to later rounds.
   for (let r = 1; r < rounds.length; r++) {
     const previous = rounds[r - 1].bouts;
 
@@ -247,6 +364,8 @@ export function normalizeRounds(rawRounds) {
 
       const nextAka = leftParent?.winner || null;
       const nextAo = rightParent?.winner || null;
+
+      const oldWinnerId = bout.winner?.id;
 
       bout.aka = nextAka;
       bout.ao = nextAo;
@@ -258,10 +377,10 @@ export function normalizeRounds(rawRounds) {
         bout.winnerSide = "AKA";
       } else {
         const winnerStillPresent =
-          bout.winner &&
+          oldWinnerId &&
           (
-            bout.winner.id === nextAka?.id ||
-            bout.winner.id === nextAo?.id
+            oldWinnerId === nextAka?.id ||
+            oldWinnerId === nextAo?.id
           );
 
         if (!winnerStillPresent) {
