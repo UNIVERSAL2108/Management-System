@@ -1,5 +1,5 @@
-import { db } from "./firebase.js";
 
+import { db } from "./firebase.js";
 import {
   collection,
   getDocs,
@@ -8,520 +8,186 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const fixtureContainer =
-  document.getElementById(
-    "fixtureContainer"
-  );
+const container = document.getElementById("fixtureContainer");
+const category = new URLSearchParams(location.search).get("category") || "";
 
-const params =
-  new URLSearchParams(
-    window.location.search
-  );
-
-const category =
-  decodeURIComponent(
-    params.get("category")
-  );
-
-// =========================
-// NEXT POWER OF 2
-// =========================
-
-function getBracketSize(n) {
-
-  let size = 2;
-
-  while (size < n) {
-    size *= 2;
-  }
-
-  return size;
-}
-
-// =========================
-// SMART PAIRING
-// =========================
+const fixtureId = category.replaceAll("|", "_").replaceAll(" ", "");
 
 function smartPair(players) {
+  const remaining = [...players];
+  const pairs = [];
 
-  const result = [];
-  const used = new Set();
+  while (remaining.length) {
+    const aka = remaining.shift();
 
-  for (
-    let i = 0;
-    i < players.length;
-    i++
-  ) {
-
-    if (used.has(i))
-      continue;
-
-    let found = -1;
-
-    // Prefer different academy
-    // and coach
-    for (
-      let j = i + 1;
-      j < players.length;
-      j++
-    ) {
-
-      if (used.has(j))
-        continue;
-
-      const sameAcademy =
-        players[i].academy ===
-        players[j].academy;
-
-      const sameCoach =
-        players[i].coach ===
-        players[j].coach;
-
-      if (
-        !sameAcademy &&
-        !sameCoach
-      ) {
-
-        found = j;
-        break;
-      }
+    if (!remaining.length) {
+      pairs.push([aka, null]);
+      break;
     }
 
-    // fallback
-    if (found === -1) {
-
-      for (
-        let j = i + 1;
-        j < players.length;
-        j++
-      ) {
-
-        if (
-          !used.has(j)
-        ) {
-
-          found = j;
-          break;
-        }
-      }
-    }
-
-    used.add(i);
-
-    if (
-      found !== -1
-    ) {
-
-      used.add(found);
-
-      result.push([
-        players[i],
-        players[found]
-      ]);
-
-    } else {
-
-      result.push([
-        players[i],
-        null
-      ]);
-    }
-  }
-
-  return result;
-}
-
-// =========================
-// GENERATE FIXTURE
-// =========================
-
-async function generateFixture() {
-
-  try {
-
-    const snapshot =
-      await getDocs(
-        collection(
-          db,
-          "participants"
-        )
-      );
-
-    const participants =
-      snapshot.docs.map(
-        doc => doc.data()
-      );
-
-    const players =
-      participants.filter(
-        p => {
-
-          const playerCategory =
-            `${p.division} | ${p.gender} | ${p.kumiteCategory}`;
-
-          return (
-            p.checkedIn ===
-              true &&
-
-            (
-              p.eventType ===
-                "Kumite" ||
-
-              p.eventType ===
-                "Both"
-            ) &&
-
-            playerCategory ===
-              category
-          );
-        }
-      );
-
-    if (
-      players.length === 0
-    ) {
-
-      fixtureContainer.innerHTML =
-        `
-        <h2>
-          No Players Found
-        </h2>
-        `;
-
-      return;
-    }
-
-    // =====================
-    // FIXTURE ID
-    // =====================
-
-    const fixtureId =
-      category
-        .replaceAll(
-          "|",
-          "_"
-        )
-        .replaceAll(
-          " ",
-          ""
-        );
-
-    const fixtureRef =
-      doc(
-        db,
-        "fixtures",
-        fixtureId
-      );
-
-    const existingFixture =
-      await getDoc(
-        fixtureRef
-      );
-
-    let rounds = [];
-
-    // Load existing
-    if (
-      existingFixture.exists()
-    ) {
-
-      rounds =
-  existingFixture
-    .data()
-    .rounds || [];
-
-    }
-
-    // Create new
-    else {
-
-      const rawBouts =
-        smartPair(
-          players
-        );
-
-     
-
-const firstRound =
-  rawBouts.map(
-    (
-      pair,
-      index
-    ) => ({
-
-      boutNo:
-        index + 1,
-
-      aka:
-        pair[0] || null,
-
-      ao:
-        pair[1] || null,
-
-      winner:
-        null,
-
-      winnerSide:
-        null
-    })
-  );
-
-// Create future rounds
-const rounds = [];
-
-rounds.push({
-  roundName:
-    "Round 1",
-
-  bouts:
-    firstRound
-});
-
-let currentSize =
-  firstRound.length;
-
-let roundNo = 2;
-
-while (
-  currentSize > 1
-) {
-
-  const nextBouts =
-    [];
-
-  const matchCount =
-    Math.ceil(
-      currentSize / 2
+    let index = remaining.findIndex(
+      p => p.academy !== aka.academy && p.coach !== aka.coach
     );
 
-  for (
-    let i = 0;
-    i < matchCount;
-    i++
-  ) {
+    if (index === -1) index = 0;
 
-    nextBouts.push({
+    pairs.push([aka, remaining.splice(index, 1)[0]]);
+  }
 
-      boutNo:
-        i + 1,
+  return pairs;
+}
 
-      aka:
-        null,
+function buildRounds(players) {
+  const firstRound = smartPair(players).map(([aka, ao], i) => ({
+    boutNo: i + 1,
+    aka,
+    ao,
+    winner: ao ? null : aka,
+    winnerSide: ao ? null : "AKA"
+  }));
 
-      ao:
-        null,
+  const rounds = [
+    { roundName: "Round 1", bouts: firstRound }
+  ];
 
-      winner:
-        null,
+  let count = firstRound.length;
+  let roundNo = 2;
 
-      winnerSide:
-        null
+  while (count > 1) {
+    const nextCount = Math.ceil(count / 2);
+
+    rounds.push({
+      roundName: nextCount === 1 ? "Final" : `Round ${roundNo}`,
+      bouts: Array.from({ length: nextCount }, (_, i) => ({
+        boutNo: i + 1,
+        aka: null,
+        ao: null,
+        winner: null,
+        winnerSide: null
+      }))
+    });
+
+    count = nextCount;
+    roundNo++;
+  }
+
+  // Advance BYE winners automatically.
+  for (let r = 0; r < rounds.length - 1; r++) {
+    rounds[r].bouts.forEach((bout, i) => {
+      if (bout.winner) {
+        const nextBout = rounds[r + 1].bouts[Math.floor(i / 2)];
+
+        if (nextBout) {
+          nextBout[i % 2 === 0 ? "aka" : "ao"] = bout.winner;
+        }
+      }
     });
   }
 
-  rounds.push({
-
-    roundName:
-      `Round ${roundNo}`,
-
-    bouts:
-      nextBouts
-  });
-
-  currentSize =
-    matchCount;
-
-  roundNo++;
+  return rounds;
 }
 
-await setDoc(
-  fixtureRef,
-  {
-    category,
+function escapeHtml(value = "") {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[char]));
+}
 
-    isLocked:
-      false,
-
-    createdAt:
-      new Date()
-        .toISOString(),
-
-    rounds
+async function loadFixture() {
+  if (!category) {
+    container.textContent = "Category missing.";
+    return;
   }
-);
-    }
 
-    // =====================
-    // ROUND NAME
-    // =====================
+  try {
+    const participantSnap = await getDocs(collection(db, "participants"));
 
-    const bracketSize =
-      getBracketSize(
-        players.length
+    const players = participantSnap.docs
+      .map(d => ({ id: d.id, ...d.data() }))
+      .filter(p =>
+        p.checkedIn === true &&
+        (p.eventType === "Kumite" || p.eventType === "Both") &&
+        `${p.division} | ${p.gender} | ${p.kumiteCategory}` === category
       );
 
-    const byes =
-      bracketSize -
-      players.length;
-
-    let roundName =
-      "Final";
-
-    if (
-      bracketSize === 4
-    ) {
-
-      roundName =
-        "Semi Final";
+    if (!players.length) {
+      container.innerHTML = "<h2>No checked-in Kumite players found.</h2>";
+      return;
     }
 
-    if (
-      bracketSize >= 8
-    ) {
+    const fixtureRef = doc(db, "fixtures", fixtureId);
+    const fixtureSnap = await getDoc(fixtureRef);
 
-      roundName =
-        "Quarter Final";
+    let rounds;
+
+    if (fixtureSnap.exists()) {
+      rounds = fixtureSnap.data().rounds || [];
+
+      if (!rounds.length) {
+        rounds = buildRounds(players);
+
+        await setDoc(fixtureRef, {
+          category,
+          rounds,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+      }
+    } else {
+      rounds = buildRounds(players);
+
+      await setDoc(fixtureRef, {
+        category,
+        rounds,
+        isLocked: false,
+        createdAt: new Date().toISOString()
+      });
     }
-
-    // =====================
-    // UI
-    // =====================
 
     let html = `
-      <div
-        class="stat-card"
-        style="
-          padding:15px;
-        "
-      >
-
-      <h2>
-        ${category}
-      </h2>
-
-      <div
-        style="
-          display:flex;
-          justify-content:
-          space-between;
-          margin-bottom:10px;
-          font-size:14px;
-        "
-      >
-
-        <span>
-          Players:
-          ${players.length}
-        </span>
-
-        <span>
-          Byes:
-          ${byes}
-        </span>
-
-      </div>
-
-      <hr>
-
-      <h3>
-        ${roundName}
-      </h3>
+      <div class="stat-card">
+        <h2>${escapeHtml(category)}</h2>
+        <p>Total checked-in players: ${players.length}</p>
     `;
 
-    rounds.forEach(
-  (round) => {
+    rounds.forEach((round, roundIndex) => {
+      html += `
+        <h2 style="margin-top:30px;color:#facc15">
+          ${escapeHtml(round.roundName)}
+        </h2>
+      `;
 
-    html += `
-      <h3>
-        ${round.roundName}
-      </h3>
-    `;
-
-    round.bouts.forEach(
-      (
-        bout,
-        index
-      ) => {
-
-        const player1 =
-          bout.aka;
-
-        const player2 =
-          bout.ao;
-
+      round.bouts.forEach((bout, index) => {
         html += `
-          <div
-            class="fixture-card"
-            style="
-              background:#111827;
-              padding:10px;
-              border-radius:12px;
-              margin-bottom:10px;
-              border:1px solid #374151;
-            "
-          >
+          <div class="fixture-card"
+            style="background:#111827;padding:15px;border-radius:14px;
+            margin-bottom:15px;border:1px solid #374151">
 
-            <strong>
-              Bout ${index + 1}
-            </strong>
+            <h3>Bout ${index + 1}</h3>
 
-            <p>
-              🔴 ${
-                player1?.name ||
-                "Waiting..."
-              }
-            </p>
-
-            <p>
-              🔵 ${
-                player2?.name ||
-                "Waiting..."
-              }
-            </p>
+            <p>🔴 AKA: ${escapeHtml(bout.aka?.name || "Waiting...")}</p>
+            <p>🔵 AO: ${escapeHtml(bout.ao?.name || (bout.aka ? "BYE" : "Waiting..."))}</p>
 
             ${
               bout.winner
-              ? `
-              <p
-                style="
-                  color:#22c55e;
-                "
-              >
-                ✅ Winner:
-                ${bout.winner.name}
-              </p>
-              `
-              : ""
+                ? `<p style="color:#22c55e">✅ Winner: ${escapeHtml(bout.winner.name)}</p>`
+                : ""
             }
-
           </div>
         `;
-      }
-    );
-  }
-);
+      });
+    });
 
-    html += `
-      </div>
-    `;
-
-    fixtureContainer.innerHTML =
-      html;
+    html += "</div>";
+    container.innerHTML = html;
 
   } catch (error) {
-
-    console.error(
-      error
-    );
-
-    fixtureContainer.innerHTML =
-      `
-      <h2>
-        Error generating
-        fixture
-      </h2>
-      `;
+    console.error(error);
+    container.textContent = `Error loading fixture: ${error.message}`;
   }
 }
 
-generateFixture();
+loadFixture();
