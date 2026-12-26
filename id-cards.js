@@ -87,12 +87,12 @@ function createCard(participant) {
   card.append(top, body, footer);
 
   if (participant.participantId && window.QRCode) {
-    new QRCode(qr, {
-      text: String(participant.participantId),
-      width: 112,
-      height: 112,
-      correctLevel: QRCode.CorrectLevel.M
-    });
+   new QRCode(qr, {
+  text: String(participant.participantId).trim(),
+  width: 240,
+  height: 240,
+  correctLevel: QRCode.CorrectLevel.H
+});
   } else {
     qr.textContent = "QR unavailable";
   }
