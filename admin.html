@@ -1,57 +1,93 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>SMA Check-In Admin</title>
-
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Championship Admin</title>
   <link rel="stylesheet" href="style.css">
 </head>
-
 <body>
+  <main class="container">
 
-  <div class="container">
-
-    <h1>🥋 SMA Championship Admin</h1>
+    <header>
+      <p>TOURNAMENT CONTROL</p>
+      <h1>Championship Admin</h1>
+    </header>
 
     <nav class="page-nav">
+      <a class="active" href="admin.html">Registration & Settings</a>
       <a href="participants.html">Participants</a>
-      <a href="id-cards.html">ID Cards &amp; QR Codes</a>
+      <a href="index.html">QR Check-in</a>
+      <a href="id-cards.html">ID Cards & Reports</a>
     </nav>
 
-    <h2>Add Participant</h2>
+    <!-- CHAMPIONSHIP SETTINGS -->
+    <section class="panel">
+      <h2>Championship Settings</h2>
 
-    <input type="text" id="name" placeholder="Player Name">
+      <label>Championship Name</label>
+      <input id="championshipName" type="text"
+        placeholder="North India Karate Championship 2027">
 
-    <input type="number" id="age" placeholder="Age">
+      <label>Card Subtitle</label>
+      <input id="cardSubtitle" type="text"
+        placeholder="Official Participant Pass">
 
-    <input type="number" id="weight" placeholder="Weight (kg)">
+      <label>Participant ID Prefix</label>
+      <input id="idPrefix" type="text" maxlength="12"
+        placeholder="NIKC">
 
-    <input type="text" id="coach" placeholder="Coach Name">
+      <label>Starting Number</label>
+      <input id="startingNumber" type="number" min="1" value="1">
 
-    <input type="text" id="academy" placeholder="Academy Name">
+      <p id="idPreview">Preview: SMA-001</p>
 
-    <select id="gender">
-      <option value="">Select Gender</option>
-      <option value="Male">Male</option>
-      <option value="Female">Female</option>
-    </select>
+      <button id="saveSettingsBtn">Save Championship Settings</button>
 
-    <select id="eventType">
-      <option value="">Select Event Type</option>
-      <option value="Kata">Kata</option>
-      <option value="Kumite">Kumite</option>
-      <option value="Both">Both</option>
-    </select>
+      <p id="settingsMessage"></p>
+    </section>
 
-    <br><br>
+    <!-- PARTICIPANT REGISTRATION -->
+    <section class="panel">
+      <h2>Add Participant</h2>
 
-    <button id="addBtn">Add Participant</button>
+      <label>Player Name</label>
+      <input type="text" id="name" placeholder="Player Name">
 
+      <label>Age</label>
+      <input type="number" id="age" placeholder="Age">
 
-  </div>
+      <label>Weight (kg)</label>
+      <input type="number" id="weight" placeholder="Weight" step="0.1">
+
+      <label>Coach Name</label>
+      <input type="text" id="coach" placeholder="Coach Name">
+
+      <label>Academy Name</label>
+      <input type="text" id="academy" placeholder="Academy Name">
+
+      <label>Gender</label>
+      <select id="gender">
+        <option value="">Select Gender</option>
+        <option value="Male">Male</option>
+        <option value="Female">Female</option>
+      </select>
+
+      <label>Event Type</label>
+      <select id="eventType">
+        <option value="">Select Event</option>
+        <option value="Kata">Kata</option>
+        <option value="Kumite">Kumite</option>
+        <option value="Both">Both</option>
+      </select>
+
+      <button id="addBtn">Add Participant</button>
+      <p id="registrationMessage"></p>
+    </section>
+
+  </main>
 
   <script type="module" src="script.js"></script>
-
 </body>
 </html>
