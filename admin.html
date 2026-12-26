@@ -85,6 +85,27 @@
       <button id="addBtn">Add Participant</button>
       <p id="registrationMessage"></p>
     </section>
+    
+<!-- DANGER ZONE: RESET PARTICIPANT DATA -->
+<section class="panel" style="border: 1px solid #dc2626; margin-top: 30px;">
+  <h2 style="color: #f87171;">⚠️ Danger Zone</h2>
+
+  <p>
+    Delete all registered participant records and reset participant ID counters.
+    Championship settings will remain unchanged.
+  </p>
+
+  <button
+    id="deleteAllParticipantsBtn"
+    type="button"
+    style="background: #dc2626; color: white;"
+  >
+    Delete All Participant Data
+  </button>
+
+  <p id="deleteDataMessage" aria-live="polite"></p>
+</section>
+
 
   </main>
 
