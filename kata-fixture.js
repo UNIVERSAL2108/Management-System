@@ -1,317 +1,86 @@
-import { db } from "./firebase.js";
 
+import { db } from "./firebase.js";
 import {
-  collection,
-  getDocs
+  doc,
+  getDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const fixtureContainer =
-  document.getElementById(
-    "fixtureContainer"
-  );
+const container = document.getElementById("fixtureContainer");
+const category = new URLSearchParams(location.search).get("category") || "";
 
-const params =
-  new URLSearchParams(
-    window.location.search
-  );
+const fixtureId = `kata_${category}`
+  .replaceAll("|", "_")
+  .replaceAll(" ", "");
 
-const category =
-  decodeURIComponent(
-    params.get("category")
-  );
-
-// ======================
-// SHUFFLE
-// ======================
-
-function shuffle(array) {
-
-  const arr =
-    [...array];
-
-  for (
-    let i =
-      arr.length - 1;
-    i > 0;
-    i--
-  ) {
-
-    const j =
-      Math.floor(
-        Math.random()
-        * (i + 1)
-      );
-
-    [
-      arr[i],
-      arr[j]
-    ] = [
-      arr[j],
-      arr[i]
-    ];
-  }
-
-  return arr;
+function esc(value = "") {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[char]));
 }
 
-// ======================
-// SMART PAIRING
-// Avoid same coach
-// and academy
-// ======================
-
-function smartPair(
-  players
-) {
-
-  const shuffled =
-    shuffle(
-      players
-    );
-
-  const result =
-    [];
-
-  const used =
-    new Set();
-
-  for (
-    let i = 0;
-    i <
-    shuffled.length;
-    i++
-  ) {
-
-    if (
-      used.has(i)
-    ) continue;
-
-    let found =
-      -1;
-
-    for (
-      let j = i + 1;
-      j <
-      shuffled.length;
-      j++
-    ) {
-
-      if (
-        used.has(j)
-      ) continue;
-
-      const sameCoach =
-        shuffled[i]
-          .coach ===
-        shuffled[j]
-          .coach;
-
-      const sameAcademy =
-        shuffled[i]
-          .academy ===
-        shuffled[j]
-          .academy;
-
-      if (
-        !sameCoach &&
-        !sameAcademy
-      ) {
-
-        found =
-          j;
-        break;
-      }
-    }
-
-    used.add(i);
-
-    if (
-      found !== -1
-    ) {
-
-      used.add(
-        found
-      );
-
-      result.push([
-        shuffled[i],
-        shuffled[
-          found
-        ]
-      ]);
-
-    } else {
-
-      // odd player
-      result.push([
-        shuffled[i],
-        null
-      ]);
-    }
+async function loadFixture() {
+  if (!category) {
+    container.textContent = "Category missing.";
+    return;
   }
-
-  return result;
-}
-
-// ======================
-// LOAD FIXTURE
-// ======================
-
-async function
-loadFixture() {
 
   try {
+    const fixtureRef = doc(db, "kataFixtures", fixtureId);
+    const snap = await getDoc(fixtureRef);
 
-    const snapshot =
-      await getDocs(
-        collection(
-          db,
-          "participants"
-        )
-      );
-
-    const participants =
-      snapshot.docs.map(
-        doc => ({
-          id:
-            doc.id,
-          ...doc.data()
-        })
-      );
-
-    const players =
-      participants.filter(
-        player => {
-
-          const group =
-            `${player.division} | ${player.gender} | Kata`;
-
-          return (
-            player.checkedIn &&
-            (
-              player.eventType ===
-                "Kata" ||
-
-              player.eventType ===
-                "Both"
-            ) &&
-            group ===
-              category
-          );
-        }
-      );
-
-    const matches =
-      smartPair(
-        players
-      );
-
-    renderFixture(
-      matches,
-      players.length
-    );
-
-  } catch (
-    error
-  ) {
-
-    console.error(
-      error
-    );
-
-    fixtureContainer.innerHTML =
-      `
-      <h2>
-        Error loading
-        kata sheet
-      </h2>
+    if (!snap.exists()) {
+      container.innerHTML = `
+        <h2>Kata fixture not generated yet.</h2>
+        <p>Open the Kata Admin Panel for this category first.</p>
       `;
-  }
-}
-
-// ======================
-// RENDER
-// ======================
-
-function renderFixture(
-  matches,
-  totalPlayers
-) {
-
-  let html = `
-  <div class="stat-card">
-
-    <h2>
-      ${category}
-    </h2>
-
-    <p>
-      Total Players:
-      ${totalPlayers}
-    </p>
-
-    <hr>
-  `;
-
-  matches.forEach(
-    (
-      pair,
-      index
-    ) => {
-
-      html += `
-      <div
-        class="fixture-card"
-        style="
-          background:#111827;
-          padding:20px;
-          border-radius:14px;
-          margin-bottom:15px;
-          border:1px solid #374151;
-        "
-      >
-
-      <h3>
-        Match
-        ${index + 1}
-      </h3>
-
-      <p
-        style="
-          font-size:18px;
-        "
-      >
-      🔴 AKA:
-      ${
-        pair[0]
-          ?.name ||
-        "-"
-      }
-      </p>
-
-      <p
-        style="
-          font-size:18px;
-        "
-      >
-      🔵 AO:
-      ${
-        pair[1]
-          ?.name ||
-        "Waiting"
-      }
-      </p>
-
-      </div>
-      `;
+      return;
     }
-  );
 
-  html +=
-    "</div>";
+    const data = snap.data();
+    const bouts = data.bouts || [];
 
-  fixtureContainer.innerHTML =
-    html;
+    if (!bouts.length) {
+      container.innerHTML = "<h2>No matches found in this fixture.</h2>";
+      return;
+    }
+
+    let html = `
+      <div class="stat-card">
+        <h2>${esc(category)}</h2>
+        <p>Total Matches: ${bouts.length}</p>
+        <p>Status: ${data.isLocked ? "🔒 Locked" : "Draft"}</p>
+    `;
+
+    bouts.forEach((bout, index) => {
+      html += `
+        <div class="fixture-card"
+          style="background:#111827;padding:18px;border-radius:14px;
+          margin-bottom:14px;border:1px solid #374151">
+
+          <h3>Match ${index + 1}</h3>
+
+          <p style="font-size:18px">
+            🔴 AKA: ${esc(bout.aka?.name || "—")}
+          </p>
+
+          <p style="font-size:18px">
+            🔵 AO: ${esc(bout.ao?.name || "BYE")}
+          </p>
+        </div>
+      `;
+    });
+
+    html += "</div>";
+    container.innerHTML = html;
+
+  } catch (error) {
+    console.error(error);
+    container.textContent = `Error loading Kata fixture: ${error.message}`;
+  }
 }
 
 loadFixture();
