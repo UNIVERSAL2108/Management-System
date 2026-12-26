@@ -1,0 +1,460 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>SMA Championship Command Center</title>
+
+  <link rel="stylesheet" href="style.css">
+
+  <style>
+    .cc-header {
+      text-align: center;
+      margin-bottom: 30px;
+    }
+
+    .cc-header p {
+      color: #9ca3af;
+      letter-spacing: 2px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+
+    .cc-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 25px;
+    }
+
+    .cc-nav a {
+      flex: 1;
+      min-width: 150px;
+      text-align: center;
+      padding: 12px;
+      border-radius: 10px;
+      background: #374151;
+      color: white;
+      text-decoration: none;
+      font-weight: bold;
+    }
+
+    .cc-nav a:hover {
+      background: #4b5563;
+    }
+
+    .cc-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 15px;
+      margin-bottom: 25px;
+    }
+
+    .cc-card {
+      background: #111827;
+      border: 1px solid #374151;
+      border-radius: 15px;
+      padding: 20px;
+    }
+
+    .cc-card .cc-label {
+      color: #9ca3af;
+      font-size: 13px;
+      font-weight: bold;
+      text-transform: uppercase;
+    }
+
+    .cc-card .cc-value {
+      font-size: 34px;
+      font-weight: bold;
+      color: #facc15;
+      margin: 12px 0 0;
+    }
+
+    .cc-card .cc-note {
+      color: #9ca3af;
+      font-size: 12px;
+      margin-top: 6px;
+    }
+
+    .cc-section {
+      background: #111827;
+      border: 1px solid #374151;
+      border-radius: 15px;
+      padding: 20px;
+      margin-bottom: 22px;
+    }
+
+    .cc-section h2 {
+      color: #facc15;
+      margin-top: 0;
+    }
+
+    .cc-progress {
+      width: 100%;
+      height: 12px;
+      background: #374151;
+      border-radius: 20px;
+      overflow: hidden;
+      margin: 12px 0;
+    }
+
+    .cc-progress-fill {
+      height: 100%;
+      background: #22c55e;
+      width: 0%;
+      transition: width 0.3s ease;
+    }
+
+    .cc-status {
+      display: inline-block;
+      padding: 5px 10px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+
+    .cc-done {
+      background: #14532d;
+      color: #86efac;
+    }
+
+    .cc-progress-status {
+      background: #713f12;
+      color: #fde68a;
+    }
+
+    .cc-pending {
+      background: #374151;
+      color: #d1d5db;
+    }
+
+    .cc-table-wrap {
+      overflow-x: auto;
+    }
+
+    .cc-table {
+      width: 100%;
+      min-width: 650px;
+      border-collapse: collapse;
+    }
+
+    .cc-table th {
+      color: #facc15;
+      text-align: left;
+      padding: 12px;
+    }
+
+    .cc-table td {
+      padding: 12px;
+      border-bottom: 1px solid #374151;
+    }
+
+    .cc-empty {
+      color: #9ca3af;
+      text-align: center;
+      padding: 25px;
+    }
+
+    .cc-live {
+      color: #86efac;
+      font-size: 12px;
+      font-weight: bold;
+    }
+
+    .cc-event-card {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 15px;
+      flex-wrap: wrap;
+      padding: 15px;
+      background: #1f2937;
+      border: 1px solid #374151;
+      border-radius: 12px;
+      margin-bottom: 12px;
+    }
+
+    .cc-event-card h3 {
+      margin: 0 0 7px;
+    }
+
+    .cc-event-card p {
+      color: #9ca3af;
+      margin: 0;
+      font-size: 13px;
+    }
+
+    .cc-event-card a {
+      color: #facc15;
+      font-weight: bold;
+      text-decoration: none;
+    }
+
+    @media (max-width: 600px) {
+      body {
+        padding: 12px;
+      }
+
+      .container {
+        width: auto;
+        padding: 16px;
+      }
+
+      .cc-card .cc-value {
+        font-size: 28px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <main class="container">
+
+    <header class="cc-header">
+      <p>SMA CHAMPIONSHIP MANAGEMENT</p>
+      <h1>🏆 Command Center</h1>
+      <span class="cc-live">● LIVE FIRESTORE DATA</span>
+      <p id="lastUpdated">Connecting to championship database...</p>
+    </header>
+
+
+    <!-- NAVIGATION -->
+    <nav class="cc-nav">
+      <a href="admin.html">Registration & Settings</a>
+      <a href="participants.html">Participants</a>
+      <a href="index.html">QR Check-in</a>
+      <a href="id-cards.html">ID Cards & Reports</a>
+      <a href="kata-admin.html">Kata Admin</a>
+      <a href="admin-fixture.html">Kumite Admin</a>
+    </nav>
+
+
+    <!-- PARTICIPANT STATISTICS -->
+    <section>
+      <h2>Participant Overview</h2>
+
+      <div class="cc-grid">
+
+        <div class="cc-card">
+          <div class="cc-label">Total Participants</div>
+          <div class="cc-value" id="totalParticipants">—</div>
+          <div class="cc-note">All registered participants</div>
+        </div>
+
+        <div class="cc-card">
+          <div class="cc-label">Present</div>
+          <div class="cc-value" id="presentParticipants">—</div>
+          <div class="cc-note">Checked-in participants</div>
+        </div>
+
+        <div class="cc-card">
+          <div class="cc-label">Pending</div>
+          <div class="cc-value" id="pendingParticipants">—</div>
+          <div class="cc-note">Awaiting check-in</div>
+        </div>
+
+        <div class="cc-card">
+          <div class="cc-label">Attendance</div>
+          <div class="cc-value" id="attendancePercent">—</div>
+          <div class="cc-note">Present / total participants</div>
+        </div>
+
+      </div>
+    </section>
+
+
+    <!-- TOURNAMENT STATISTICS -->
+    <section>
+      <h2>Tournament Overview</h2>
+
+      <div class="cc-grid">
+
+        <div class="cc-card">
+          <div class="cc-label">Kata Categories</div>
+          <div class="cc-value" id="kataCategories">—</div>
+          <div class="cc-note">Available categories</div>
+        </div>
+
+        <div class="cc-card">
+          <div class="cc-label">Kumite Categories</div>
+          <div class="cc-value" id="kumiteCategories">—</div>
+          <div class="cc-note">Available categories</div>
+        </div>
+
+        <div class="cc-card">
+          <div class="cc-label">Completed Categories</div>
+          <div class="cc-value" id="completedCategories">—</div>
+          <div class="cc-note">Kata + Kumite</div>
+        </div>
+
+        <div class="cc-card">
+          <div class="cc-label">Completed Bouts</div>
+          <div class="cc-value" id="completedBouts">—</div>
+          <div class="cc-note">Recorded winners</div>
+        </div>
+
+      </div>
+    </section>
+
+
+    <!-- CHAMPIONSHIP PROGRESS -->
+    <section class="cc-section">
+
+      <h2>Championship Progress</h2>
+
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <strong>Overall category completion</strong>
+        <strong id="completionText">0%</strong>
+      </div>
+
+      <div class="cc-progress">
+        <div class="cc-progress-fill" id="completionBar"></div>
+      </div>
+
+      <p id="completionSummary" style="color:#9ca3af;">
+        Waiting for fixture data...
+      </p>
+
+    </section>
+
+
+    <!-- KATA AND KUMITE BREAKDOWN -->
+    <section class="cc-section">
+
+      <h2>Event Breakdown</h2>
+
+      <div class="cc-grid">
+
+        <div class="cc-card">
+          <div class="cc-label">Kata Completed</div>
+          <div class="cc-value" id="kataCompleted">—</div>
+          <div class="cc-note" id="kataStatusNote">Categories</div>
+        </div>
+
+        <div class="cc-card">
+          <div class="cc-label">Kumite Completed</div>
+          <div class="cc-value" id="kumiteCompleted">—</div>
+          <div class="cc-note" id="kumiteStatusNote">Categories</div>
+        </div>
+
+      </div>
+
+    </section>
+
+
+    <!-- CATEGORY STATUS -->
+    <section class="cc-section">
+
+      <h2>Category Status</h2>
+
+      <div class="cc-table-wrap">
+
+        <table class="cc-table">
+
+          <thead>
+            <tr>
+              <th>Event</th>
+              <th>Category</th>
+              <th>Participants</th>
+              <th>Status</th>
+              <th>Champion</th>
+            </tr>
+          </thead>
+
+          <tbody id="categoryStatusBody">
+            <tr>
+              <td colspan="5" class="cc-empty">
+                Loading category status...
+              </td>
+            </tr>
+          </tbody>
+
+        </table>
+
+      </div>
+
+    </section>
+
+
+    <!-- RECENT RESULTS -->
+    <section class="cc-section">
+
+      <h2>🏆 Recent Championship Results</h2>
+
+      <div id="recentResults">
+        <p class="cc-empty">No completed categories yet.</p>
+      </div>
+
+    </section>
+
+
+    <!-- QUICK LINKS -->
+    <section class="cc-section">
+
+      <h2>Quick Operations</h2>
+
+      <div class="cc-grid">
+
+        <a class="cc-event-card" href="admin.html">
+          <div>
+            <h3>➕ Registration</h3>
+            <p>Add and import participants</p>
+          </div>
+          <strong>Open →</strong>
+        </a>
+
+        <a class="cc-event-card" href="participants.html">
+          <div>
+            <h3>👥 Participants</h3>
+            <p>View participant records</p>
+          </div>
+          <strong>Open →</strong>
+        </a>
+
+        <a class="cc-event-card" href="kata-admin.html">
+          <div>
+            <h3>🥋 Kata Management</h3>
+            <p>Manage Kata fixtures and results</p>
+          </div>
+          <strong>Open →</strong>
+        </a>
+
+        <a class="cc-event-card" href="admin-fixture.html">
+          <div>
+            <h3>🥊 Kumite Management</h3>
+            <p>Manage Kumite fixtures and results</p>
+          </div>
+          <strong>Open →</strong>
+        </a>
+
+        <a class="cc-event-card" href="id-cards.html">
+          <div>
+            <h3>🪪 ID Cards & Reports</h3>
+            <p>Print cards and attendance reports</p>
+          </div>
+          <strong>Open →</strong>
+        </a>
+
+        <a class="cc-event-card" href="index.html">
+          <div>
+            <h3>📷 QR Check-in</h3>
+            <p>Open participant check-in scanner</p>
+          </div>
+          <strong>Open →</strong>
+        </a>
+
+      </div>
+
+    </section>
+
+  </main>
+
+
+  <script type="module" src="command-center.js"></script>
+
+</body>
+</html>
