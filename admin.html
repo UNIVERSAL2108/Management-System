@@ -43,12 +43,14 @@
 
       <p id="idPreview">Preview: SMA-001</p>
 
-      <button id="saveSettingsBtn">Save Championship Settings</button>
+      <button id="saveSettingsBtn" type="button">
+        Save Championship Settings
+      </button>
 
-      <p id="settingsMessage"></p>
+      <p id="settingsMessage" aria-live="polite"></p>
     </section>
 
-    <!-- PARTICIPANT REGISTRATION -->
+    <!-- MANUAL PARTICIPANT REGISTRATION -->
     <section class="panel">
       <h2>Add Participant</h2>
 
@@ -82,33 +84,101 @@
         <option value="Both">Both</option>
       </select>
 
-      <button id="addBtn">Add Participant</button>
-      <p id="registrationMessage"></p>
+      <button id="addBtn" type="button">Add Participant</button>
+      <p id="registrationMessage" aria-live="polite"></p>
     </section>
-    
-<!-- DANGER ZONE: RESET PARTICIPANT DATA -->
-<section class="panel" style="border: 1px solid #dc2626; margin-top: 30px;">
-  <h2 style="color: #f87171;">⚠️ Danger Zone</h2>
 
-  <p>
-    Delete all registered participant records and reset participant ID counters.
-    Championship settings will remain unchanged.
-  </p>
+    <!-- BULK IMPORT -->
+    <section class="panel">
+      <h2>Bulk Import Participants</h2>
 
-  <button
-    id="deleteAllParticipantsBtn"
-    type="button"
-    style="background: #dc2626; color: white;"
-  >
-    Delete All Participant Data
-  </button>
+      <p>
+        Upload an Excel (.xlsx) or CSV (.csv) file to register multiple
+        participants at once.
+      </p>
 
-  <p id="deleteDataMessage" aria-live="polite"></p>
-</section>
+      <label for="participantFile">Choose Excel or CSV file</label>
+      <input
+        id="participantFile"
+        type="file"
+        accept=".xlsx,.xls,.csv"
+      >
 
+      <p>
+        Required columns: Name, Age, Weight, Coach, Academy, Gender,
+        Event Type.
+      </p>
+
+      <button id="previewImportBtn" type="button">
+        Preview File
+      </button>
+
+      <p id="importMessage" aria-live="polite"></p>
+
+      <div id="importPreview" hidden>
+        <h3>Import Preview</h3>
+
+        <p id="importSummary"></p>
+
+        <div style="overflow-x:auto;">
+          <table style="width:100%; border-collapse:collapse;">
+            <thead>
+              <tr>
+                <th style="padding:8px;">Name</th>
+                <th style="padding:8px;">Age</th>
+                <th style="padding:8px;">Weight</th>
+                <th style="padding:8px;">Coach</th>
+                <th style="padding:8px;">Academy</th>
+                <th style="padding:8px;">Gender</th>
+                <th style="padding:8px;">Event</th>
+                <th style="padding:8px;">Status</th>
+              </tr>
+            </thead>
+            <tbody id="importPreviewBody"></tbody>
+          </table>
+        </div>
+
+        <p id="importWarning"></p>
+
+        <button id="importParticipantsBtn" type="button" disabled>
+          Import Valid Participants
+        </button>
+
+        <button id="cancelImportBtn" type="button">
+          Cancel
+        </button>
+
+        <p id="importProgress" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <!-- DANGER ZONE -->
+    <section class="panel"
+      style="border:1px solid #dc2626; margin-top:30px;">
+
+      <h2 style="color:#f87171;">⚠️ Danger Zone</h2>
+
+      <p>
+        Delete all registered participant records and reset participant ID
+        counters. Championship settings will remain unchanged.
+      </p>
+
+      <button
+        id="deleteAllParticipantsBtn"
+        type="button"
+        style="background:#dc2626; color:white;">
+        Delete All Participant Data
+      </button>
+
+      <p id="deleteDataMessage" aria-live="polite"></p>
+    </section>
 
   </main>
 
+  <!-- Excel and CSV reader -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <!-- Application -->
   <script type="module" src="script.js"></script>
 </body>
 </html>
