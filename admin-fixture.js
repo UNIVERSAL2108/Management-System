@@ -1,681 +1,438 @@
-import { db } from "./firebase.js";
 
+import { db } from "./firebase.js";
 import {
   collection,
   getDocs,
   doc,
   getDoc,
+  setDoc,
   updateDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const fixtureContainer =
-  document.getElementById(
-    "fixtureContainer"
-  );
+const container = document.getElementById("fixtureContainer");
+const category = new URLSearchParams(location.search).get("category") || "";
 
-const params =
-  new URLSearchParams(
-    window.location.search
-  );
+const fixtureId = category.replaceAll("|", "_").replaceAll(" ", "");
+const fixtureRef = doc(db, "fixtures", fixtureId);
 
-const category =
-  decodeURIComponent(
-    params.get("category")
-  );
+let players = [];
+let rounds = [];
+let isLocked = false;
 
-// ========================
-// SMART PAIRING
-// ========================
+function esc(value = "") {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[char]));
+}
 
-function smartPair(players) {
+function smartPair(list) {
+  const remaining = [...list];
+  const pairs = [];
 
-  const result = [];
-  const used = new Set();
+  while (remaining.length) {
+    const aka = remaining.shift();
 
-  for (let i = 0; i < players.length; i++) {
-
-    if (used.has(i))
-      continue;
-
-    let found = -1;
-
-    // Prefer different academy
-    // and coach
-    for (
-      let j = i + 1;
-      j < players.length;
-      j++
-    ) {
-
-      if (used.has(j))
-        continue;
-
-      const sameAcademy =
-        players[i].academy ===
-        players[j].academy;
-
-      const sameCoach =
-        players[i].coach ===
-        players[j].coach;
-
-      if (
-        !sameAcademy &&
-        !sameCoach
-      ) {
-
-        found = j;
-        break;
-      }
+    if (!remaining.length) {
+      pairs.push([aka, null]);
+      break;
     }
 
-    // fallback
-    if (found === -1) {
+    let index = remaining.findIndex(
+      p => p.academy !== aka.academy && p.coach !== aka.coach
+    );
 
-      for (
-        let j = i + 1;
-        j < players.length;
-        j++
-      ) {
+    if (index === -1) index = 0;
 
-        if (
-          !used.has(j)
-        ) {
+    pairs.push([aka, remaining.splice(index, 1)[0]]);
+  }
 
-          found = j;
-          break;
+  return pairs;
+}
+
+function buildRounds(list) {
+  const first = smartPair(list).map(([aka, ao], i) => ({
+    boutNo: i + 1,
+    aka,
+    ao,
+    winner: ao ? null : aka,
+    winnerSide: ao ? null : "AKA"
+  }));
+
+  const result = [
+    { roundName: "Round 1", bouts: first }
+  ];
+
+  let count = first.length;
+  let roundNo = 2;
+
+  while (count > 1) {
+    const nextCount = Math.ceil(count / 2);
+
+    result.push({
+      roundName: nextCount === 1 ? "Final" : `Round ${roundNo}`,
+      bouts: Array.from({ length: nextCount }, (_, i) => ({
+        boutNo: i + 1,
+        aka: null,
+        ao: null,
+        winner: null,
+        winnerSide: null
+      }))
+    });
+
+    count = nextCount;
+    roundNo++;
+  }
+
+  for (let r = 0; r < result.length - 1; r++) {
+    result[r].bouts.forEach((bout, i) => {
+      if (bout.winner) {
+        const next = result[r + 1].bouts[Math.floor(i / 2)];
+
+        if (next) {
+          next[i % 2 === 0 ? "aka" : "ao"] = bout.winner;
         }
       }
-    }
-
-    used.add(i);
-
-    if (
-      found !== -1
-    ) {
-
-      used.add(found);
-
-      result.push([
-        players[i],
-        players[found]
-      ]);
-
-    } else {
-
-      result.push([
-        players[i],
-        null
-      ]);
-    }
+    });
   }
 
   return result;
 }
 
-// ========================
-// BUILD ROUNDS
-// ========================
+function playerOptions(selected) {
+  return `
+    <option value="">Select Player</option>
+    ${players.map(p => `
+      <option value="${esc(p.id)}"
+        ${p.id === selected?.id ? "selected" : ""}>
+        ${esc(p.name)} — ${esc(p.academy || "No academy")}
+      </option>
+    `).join("")}
+  `;
+}
 
-function buildRounds(players) {
+function render() {
+  let html = `
+    <div class="stat-card">
+      <h2>${esc(category)}</h2>
+      <p>Eligible checked-in players: ${players.length}</p>
+      <p>Status: ${isLocked ? "🔒 Locked" : "🔓 Unlocked"}</p>
+  `;
 
-  const rawBouts =
-    smartPair(players);
+  rounds.forEach((round, ri) => {
+    html += `
+      <h2 style="margin-top:25px;color:#facc15">
+        ${esc(round.roundName)}
+      </h2>
+    `;
 
-  const firstRound =
-    rawBouts.map(
-      (
-        pair,
-        index
-      ) => ({
+    round.bouts.forEach((bout, bi) => {
+      html += `
+        <div class="fixture-card"
+          style="background:#111827;padding:15px;border-radius:12px;
+          margin-bottom:15px;border:1px solid #374151">
 
-        boutNo:
-          index + 1,
+          <h3>Bout ${bi + 1}</h3>
+      `;
 
-        aka:
-          pair[0] || null,
+      if (ri === 0) {
+        html += `
+          <label>🔴 AKA</label>
+          <select id="aka-${bi}" ${isLocked ? "disabled" : ""}>
+            ${playerOptions(bout.aka)}
+          </select>
 
-        ao:
-          pair[1] || null,
+          <br><br>
 
-        winner:
-          null,
+          <label>🔵 AO</label>
+          <select id="ao-${bi}" ${isLocked ? "disabled" : ""}>
+            <option value="BYE" ${!bout.ao ? "selected" : ""}>BYE</option>
 
-        winnerSide:
-          null
-      })
-    );
+            ${players.map(p => `
+              <option value="${esc(p.id)}"
+                ${p.id === bout.ao?.id ? "selected" : ""}>
+                ${esc(p.name)} — ${esc(p.academy || "No academy")}
+              </option>
+            `).join("")}
+          </select>
+        `;
+      } else {
+        html += `
+          <p>🔴 AKA: ${esc(bout.aka?.name || "Waiting for previous winner")}</p>
+          <p>🔵 AO: ${esc(bout.ao?.name || "Waiting for previous winner")}</p>
+        `;
+      }
 
-  const rounds = [];
+      if (bout.winner) {
+        html += `
+          <p style="color:#22c55e">
+            ✅ Winner: ${esc(bout.winner.name)} (${esc(bout.winnerSide)})
+          </p>
+        `;
+      } else if (bout.aka || bout.ao) {
+        html += `
+          <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
+            <button data-winner="${ri}:${bi}:AKA"
+              ${isLocked || !bout.aka || !bout.ao ? "disabled" : ""}>
+              🔴 AKA Wins
+            </button>
 
-  rounds.push({
+            <button data-winner="${ri}:${bi}:AO"
+              ${isLocked || !bout.ao ? "disabled" : ""}>
+              🔵 AO Wins
+            </button>
+          </div>
+        `;
+      }
 
-    roundName:
-      "Round 1",
-
-    bouts:
-      firstRound
+      html += "</div>";
+    });
   });
 
-  let currentSize =
-    firstRound.length;
+  html += `
+    </div>
 
-  let roundNo = 2;
+    <button id="saveBtn" ${isLocked ? "disabled" : ""}>
+      💾 Save First Round Pairings
+    </button>
 
-  while (
-    currentSize > 1
-  ) {
+    <br><br>
 
-    const nextBouts =
-      [];
+    <button id="lockBtn">
+      ${isLocked ? "🔓 Unlock Fixture" : "🔒 Lock Fixture"}
+    </button>
 
-    const matchCount =
-      Math.ceil(
-        currentSize / 2
-      );
+    <br><br>
 
-    for (
-      let i = 0;
-      i < matchCount;
-      i++
-    ) {
+    <button id="rebuildBtn" ${isLocked ? "disabled" : ""}>
+      🔄 Rebuild Fixture
+    </button>
+  `;
 
-      nextBouts.push({
+  container.innerHTML = html;
 
-        boutNo:
-          i + 1,
+  document.getElementById("saveBtn").addEventListener("click", savePairings);
+  document.getElementById("lockBtn").addEventListener("click", toggleLock);
+  document.getElementById("rebuildBtn").addEventListener("click", rebuild);
 
-        aka:
-          null,
+  container.querySelectorAll("[data-winner]").forEach(button => {
+    button.addEventListener("click", () => {
+      const [r, b, side] = button.dataset.winner.split(":");
+      selectWinner(Number(r), Number(b), side);
+    });
+  });
+}
 
-        ao:
-          null,
+async function savePairings() {
+  try {
+    const used = new Set();
 
-        winner:
-          null,
+    const updated = rounds[0].bouts.map((bout, i) => {
+      const akaId = document.getElementById(`aka-${i}`).value;
+      const aoId = document.getElementById(`ao-${i}`).value;
 
-        winnerSide:
-          null
+      const aka = players.find(p => p.id === akaId) || null;
+      const ao = aoId === "BYE"
+        ? null
+        : players.find(p => p.id === aoId) || null;
+
+      if (!aka) throw new Error(`Select AKA for Bout ${i + 1}.`);
+
+      for (const p of [aka, ao].filter(Boolean)) {
+        if (used.has(p.id)) {
+          throw new Error(`${p.name} is assigned more than once.`);
+        }
+        used.add(p.id);
+      }
+
+      return {
+        boutNo: i + 1,
+        aka,
+        ao,
+        winner: ao ? null : aka,
+        winnerSide: ao ? null : "AKA"
+      };
+    });
+
+    const updatedRounds = rounds.map(round => ({
+      ...round,
+      bouts: round.bouts.map(b => ({ ...b }))
+    }));
+
+    updatedRounds[0].bouts = updated;
+
+    // Clear old results and refill automatic BYE winners.
+    for (let r = 1; r < updatedRounds.length; r++) {
+      updatedRounds[r].bouts.forEach(b => {
+        b.aka = null;
+        b.ao = null;
+        b.winner = null;
+        b.winnerSide = null;
       });
     }
 
-    rounds.push({
-
-      roundName:
-        `Round ${roundNo}`,
-
-      bouts:
-        nextBouts
-    });
-
-    currentSize =
-      matchCount;
-
-    roundNo++;
-  }
-
-  return rounds;
-}
-
-// ========================
-// LOAD FIXTURE
-// ========================
-
-async function loadFixture() {
-
-  try {
-
-    const fixtureId =
-      category
-        .replaceAll("|", "_")
-        .replaceAll(" ", "");
-
-    const fixtureRef =
-      doc(
-        db,
-        "fixtures",
-        fixtureId
-      );
-
-    const fixtureSnap =
-      await getDoc(
-        fixtureRef
-      );
-
-    if (
-      !fixtureSnap.exists()
-    ) {
-
-      fixtureContainer.innerHTML =
-        `
-        <h2>
-          Fixture not found
-        </h2>
-        `;
-
-      return;
+    for (let i = 0; i < updated.length; i++) {
+      if (updated[i].winner && updatedRounds[1]) {
+        const next = updatedRounds[1].bouts[Math.floor(i / 2)];
+        if (next) {
+          next[i % 2 === 0 ? "aka" : "ao"] = updated[i].winner;
+        }
+      }
     }
 
-    const fixtureData =
-      fixtureSnap.data();
+    await updateDoc(fixtureRef, { rounds: updatedRounds });
 
-    const rounds =
-      fixtureData.rounds || [];
-
-    const isLocked =
-      fixtureData.isLocked
-      || false;
-
-    // =====================
-    // GET PLAYERS
-    // =====================
-
-    const participantSnap =
-      await getDocs(
-        collection(
-          db,
-          "participants"
-        )
-      );
-
-    const participants =
-      participantSnap.docs
-        .map(doc =>
-          doc.data()
-        )
-        .filter(p => {
-
-          const playerCategory =
-            `${p.division} | ${p.gender} | ${p.kumiteCategory}`;
-
-          return (
-            p.checkedIn &&
-            (
-              p.eventType ===
-                "Kumite" ||
-
-              p.eventType ===
-                "Both"
-            ) &&
-            playerCategory ===
-              category
-          );
-        });
-
-    let html = `
-      <div class="stat-card">
-
-        <h2>
-          ${category}
-        </h2>
-    `;
-
-    rounds.forEach(
-      (
-        round,
-        roundIndex
-      ) => {
-
-        html += `
-          <h2
-            style="
-              margin-top:30px;
-              color:#facc15;
-            "
-          >
-            ${round.roundName}
-          </h2>
-        `;
-
-        round.bouts.forEach(
-          (
-            bout,
-            index
-          ) => {
-
-            html += `
-              <div
-                class="fixture-card"
-                style="
-                  background:#111827;
-                  padding:15px;
-                  border-radius:14px;
-                  margin-bottom:15px;
-                  border:1px solid #374151;
-                "
-              >
-
-                <h3>
-                  Bout ${index + 1}
-                </h3>
-
-                <label>
-                  🔴 AKA
-                </label>
-
-                <select
-                  id="aka-${roundIndex}-${index}"
-                >
-                  <option value="">
-                    Select Player
-                  </option>
-            `;
-
-            participants.forEach(
-              player => {
-
-                html += `
-                  <option
-                    value="${player.name}"
-
-                    ${
-                      bout.aka?.name ===
-                      player.name
-                      ? "selected"
-                      : ""
-                    }
-                  >
-                    ${player.name}
-                  </option>
-                `;
-              }
-            );
-
-            html += `
-                </select>
-
-                <br><br>
-
-                <label>
-                  🔵 AO
-                </label>
-
-                <select
-                  id="ao-${roundIndex}-${index}"
-                >
-
-                  <option
-                    value="BYE"
-
-                    ${
-                      !bout.ao
-                      ? "selected"
-                      : ""
-                    }
-                  >
-                    🟡 BYE
-                  </option>
-            `;
-
-            participants.forEach(
-              player => {
-
-                html += `
-                  <option
-                    value="${player.name}"
-
-                    ${
-                      bout.ao?.name ===
-                      player.name
-                      ? "selected"
-                      : ""
-                    }
-                  >
-                    ${player.name}
-                  </option>
-                `;
-              }
-            );
-
-            html += `
-                </select>
-
-                <div
-                  style="
-                    margin-top:15px;
-                    display:flex;
-                    gap:10px;
-                    flex-wrap:wrap;
-                  "
-                >
-            `;
-
-            if (
-              !bout.winner
-            ) {
-
-              html += `
-                <button
-                  onclick="
-                    selectWinner(
-                      ${roundIndex},
-                      ${index},
-                      'AKA'
-                    )
-                  "
-                >
-                  🔴 AKA Wins
-                </button>
-              `;
-
-              if (
-                bout.ao
-              ) {
-
-                html += `
-                  <button
-                    onclick="
-                      selectWinner(
-                        ${roundIndex},
-                        ${index},
-                        'AO'
-                      )
-                    "
-                  >
-                    🔵 AO Wins
-                  </button>
-                `;
-              }
-
-            } else {
-
-              html += `
-                <strong
-                  style="
-                    color:#22c55e;
-                  "
-                >
-                  ✅ Winner:
-                  ${bout.winner.name}
-                  (${bout.winnerSide})
-                </strong>
-              `;
-            }
-
-            html += `
-                </div>
-              </div>
-            `;
-          }
-        );
-      }
-    );
-
-    html += `
-      </div>
-
-      <button id="lockBtn">
-        ${
-          isLocked
-          ? "🔒 Locked"
-          : "🔒 Lock Fixture"
-        }
-      </button>
-
-      <br><br>
-
-      <button id="rebuildBtn">
-        🔄 Rebuild Fixture
-      </button>
-
-      <br><br>
-
-      <button id="saveBtn">
-        💾 Save Changes
-      </button>
-    `;
-
-    fixtureContainer.innerHTML =
-      html;
-
-    // =====================
-    // REBUILD
-    // =====================
-
-    document
-      .getElementById(
-        "rebuildBtn"
-      )
-      .addEventListener(
-        "click",
-        async () => {
-
-          const yes =
-            confirm(
-              "Rebuild Fixture?"
-            );
-
-          if (!yes) return;
-
-          const rebuiltRounds =
-            buildRounds(
-              participants
-            );
-
-          await updateDoc(
-            fixtureRef,
-            {
-              rounds:
-                rebuiltRounds
-            }
-          );
-
-          location.reload();
-        }
-      );
+    rounds = updatedRounds;
+    render();
+    alert("Pairings saved successfully.");
 
   } catch (error) {
-
-    console.error(error);
-
-    fixtureContainer.innerHTML =
-      `
-      <h2>
-        Error loading admin panel
-      </h2>
-      `;
+    alert(error.message);
   }
 }
 
-// ========================
-// WINNER SYSTEM
-// ========================
+async function toggleLock() {
+  try {
+    const newState = !isLocked;
 
-window.selectWinner =
-async function (
-  roundIndex,
-  boutIndex,
-  side
-) {
+    await updateDoc(fixtureRef, { isLocked: newState });
 
-  const fixtureId =
-    category
-      .replaceAll("|", "_")
-      .replaceAll(" ", "");
+    isLocked = newState;
+    render();
 
-  const fixtureRef =
-    doc(
-      db,
-      "fixtures",
-      fixtureId
-    );
+  } catch (error) {
+    alert(error.message);
+  }
+}
 
-  const snap =
-    await getDoc(
-      fixtureRef
-    );
-
-  const data =
-    snap.data();
-
-  const rounds =
-    data.rounds;
-
-  const bout =
-    rounds[
-      roundIndex
-    ].bouts[
-      boutIndex
-    ];
-
-  const winner =
-    side === "AKA"
-      ? bout.aka
-      : bout.ao;
-
-  if (!winner) {
-
-    alert(
-      "No player found"
-    );
-
+async function rebuild() {
+  if (!confirm("Rebuild fixture? Existing pairings and winner results will be replaced.")) {
     return;
   }
 
-  bout.winner =
-    winner;
+  try {
+    rounds = buildRounds(players);
+    isLocked = false;
 
-  bout.winnerSide =
-    side;
+    await updateDoc(fixtureRef, {
+      rounds,
+      isLocked: false,
+      updatedAt: new Date().toISOString()
+    });
 
-  const nextRound =
-    rounds[
-      roundIndex + 1
-    ];
+    render();
+    alert("Fixture rebuilt successfully.");
 
-  if (nextRound) {
+  } catch (error) {
+    alert(`Rebuild failed: ${error.message}`);
+  }
+}
 
-    const nextBoutIndex =
-      Math.floor(
-        boutIndex / 2
-      );
+async function selectWinner(roundIndex, boutIndex, side) {
+  if (isLocked) return;
 
-    const nextBout =
-      nextRound.bouts[
-        nextBoutIndex
-      ];
+  try {
+    const snap = await getDoc(fixtureRef);
 
-    if (
-      boutIndex % 2 === 0
-    ) {
+    if (!snap.exists()) throw new Error("Fixture not found.");
 
-      nextBout.aka =
-        winner;
+    const updatedRounds = snap.data().rounds || [];
+    const bout = updatedRounds[roundIndex]?.bouts?.[boutIndex];
 
-    } else {
+    if (!bout) throw new Error("Bout not found.");
 
-      nextBout.ao =
-        winner;
+    const winner = side === "AKA" ? bout.aka : bout.ao;
+
+    if (!winner) throw new Error("No player on that side.");
+
+    if (!bout.ao) throw new Error("This is a BYE. The player advances automatically.");
+
+    bout.winner = winner;
+    bout.winnerSide = side;
+
+    const next = updatedRounds[roundIndex + 1]?.bouts?.[Math.floor(boutIndex / 2)];
+
+    if (next) {
+      const slot = boutIndex % 2 === 0 ? "aka" : "ao";
+
+      next[slot] = winner;
+      next.winner = null;
+      next.winnerSide = null;
+
+      // Clear later rounds because this result has changed.
+      for (let r = roundIndex + 2; r < updatedRounds.length; r++) {
+        updatedRounds[r].bouts.forEach(b => {
+          b.aka = null;
+          b.ao = null;
+          b.winner = null;
+          b.winnerSide = null;
+        });
+      }
     }
+
+    await updateDoc(fixtureRef, { rounds: updatedRounds });
+
+    rounds = updatedRounds;
+    render();
+
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+async function init() {
+  if (!category) {
+    container.textContent = "Category missing.";
+    return;
   }
 
-  await updateDoc(
-    fixtureRef,
-    {
-      rounds
+  try {
+    const snap = await getDocs(collection(db, "participants"));
+
+    players = snap.docs
+      .map(d => ({ id: d.id, ...d.data() }))
+      .filter(p =>
+        p.checkedIn === true &&
+        (p.eventType === "Kumite" || p.eventType === "Both") &&
+        `${p.division} | ${p.gender} | ${p.kumiteCategory}` === category
+      );
+
+    if (!players.length) {
+      container.innerHTML = "<h2>No checked-in Kumite players found. Mark attendance first.</h2>";
+      return;
     }
-  );
 
-  location.reload();
-};
+    const fixtureSnap = await getDoc(fixtureRef);
 
-loadFixture();
+    if (fixtureSnap.exists()) {
+      const data = fixtureSnap.data();
+      rounds = data.rounds || [];
+      isLocked = !!data.isLocked;
+    } else {
+      rounds = buildRounds(players);
+
+      await setDoc(fixtureRef, {
+        category,
+        rounds,
+        isLocked: false,
+        createdAt: new Date().toISOString()
+      });
+    }
+
+    if (!rounds.length) {
+      rounds = buildRounds(players);
+      await updateDoc(fixtureRef, { rounds });
+    }
+
+    render();
+
+  } catch (error) {
+    console.error(error);
+    container.textContent = `Error loading admin fixture: ${error.message}`;
+  }
+}
+
+init();
