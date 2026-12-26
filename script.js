@@ -12,7 +12,15 @@ import {
   writeBatch
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+// =====================================
+// DOM HELPER
+// =====================================
+
 const $ = id => document.getElementById(id);
+
+// =====================================
+// DEFAULT SETTINGS
+// =====================================
 
 let settings = {
   championshipName: "SMA Championship",
@@ -21,9 +29,9 @@ let settings = {
   startingNumber: 1
 };
 
-// ===============================
+// =====================================
 // DIVISION ENGINE
-// ===============================
+// =====================================
 
 function getDivision(age) {
   if (age <= 5) return "Under 6";
@@ -38,9 +46,9 @@ function getDivision(age) {
   return "Senior";
 }
 
-// ===============================
+// =====================================
 // KUMITE CATEGORY ENGINE
-// ===============================
+// =====================================
 
 function getKumiteCategory(age, gender, weight) {
   const tolerance = 0.2;
@@ -91,9 +99,9 @@ function getKumiteCategory(age, gender, weight) {
   );
 }
 
-// ===============================
-// ID CONFIGURATION
-// ===============================
+// =====================================
+// PARTICIPANT ID HELPERS
+// =====================================
 
 function cleanPrefix(value) {
   return String(value || "")
@@ -120,9 +128,9 @@ function updatePreview() {
     `Preview: ${generateId(prefix, number)}`;
 }
 
-// ===============================
-// LOAD SETTINGS
-// ===============================
+// =====================================
+// LOAD CHAMPIONSHIP SETTINGS
+// =====================================
 
 async function loadSettings() {
   const settingsRef = doc(db, "appSettings", "championship");
@@ -144,9 +152,9 @@ async function loadSettings() {
   updatePreview();
 }
 
-// ===============================
-// SAVE SETTINGS
-// ===============================
+// =====================================
+// SAVE CHAMPIONSHIP SETTINGS
+// =====================================
 
 $("idPrefix").addEventListener("input", updatePreview);
 $("startingNumber").addEventListener("input", updatePreview);
@@ -205,13 +213,13 @@ $("saveSettingsBtn").addEventListener("click", async () => {
     console.error("Settings save error:", error);
 
     $("settingsMessage").textContent =
-      "Unable to save settings. Check Firestore permissions.";
+      `Settings save failed: ${error.message}`;
   }
 });
 
-// ===============================
-// SEQUENTIAL PARTICIPANT ID
-// ===============================
+// =====================================
+// GENERATE SEQUENTIAL PARTICIPANT ID
+// =====================================
 
 async function generateParticipantId(prefix, startingNumber) {
 
@@ -221,12 +229,12 @@ async function generateParticipantId(prefix, startingNumber) {
 
   let highestExisting = 0;
 
-  participantsSnapshot.forEach(document => {
-    const id = String(
-      document.data().participantId || ""
+  participantsSnapshot.forEach(participantDoc => {
+    const existingId = String(
+      participantDoc.data().participantId || ""
     );
 
-    const match = id.match(
+    const match = existingId.match(
       new RegExp(`^${prefix}-(\\d+)$`, "i")
     );
 
@@ -278,9 +286,9 @@ async function generateParticipantId(prefix, startingNumber) {
   return generateId(prefix, nextNumber);
 }
 
-// ===============================
+// =====================================
 // ADD PARTICIPANT
-// ===============================
+// =====================================
 
 $("addBtn").addEventListener("click", async () => {
 
@@ -318,6 +326,7 @@ $("addBtn").addEventListener("click", async () => {
 
   try {
 
+    // Fetch latest saved settings
     const settingsSnapshot = await getDoc(
       doc(db, "appSettings", "championship")
     );
@@ -332,11 +341,13 @@ $("addBtn").addEventListener("click", async () => {
       throw new Error("Invalid participant ID prefix.");
     }
 
+    // Generate participant ID
     const participantId = await generateParticipantId(
       prefix,
       Number(currentSettings.startingNumber) || 1
     );
 
+    // Calculate categories
     const division = getDivision(age);
 
     const kumiteCategory = getKumiteCategory(
@@ -347,6 +358,7 @@ $("addBtn").addEventListener("click", async () => {
 
     const kataCategory = `${division} ${gender} Kata`;
 
+    // Save participant
     await addDoc(
       collection(db, "participants"),
       {
@@ -399,9 +411,9 @@ $("addBtn").addEventListener("click", async () => {
   }
 });
 
-// ===============================
+// =====================================
 // DELETE ALL PARTICIPANT DATA
-// ===============================
+// =====================================
 
 const deleteButton = $("deleteAllParticipantsBtn");
 
@@ -418,10 +430,8 @@ if (deleteButton) {
     );
 
     if (confirmation !== "DELETE ALL PARTICIPANTS") {
-      if (message) {
-        message.textContent =
-          "Deletion cancelled. No data was changed.";
-      }
+      message.textContent =
+        "Deletion cancelled. No data was changed.";
       return;
     }
 
@@ -431,18 +441,14 @@ if (deleteButton) {
     );
 
     if (!finalConfirmation) {
-      if (message) {
-        message.textContent = "Deletion cancelled.";
-      }
+      message.textContent = "Deletion cancelled.";
       return;
     }
 
     deleteButton.disabled = true;
     deleteButton.textContent = "Deleting...";
 
-    if (message) {
-      message.textContent = "Reading participant records...";
-    }
+    message.textContent = "Reading participant records...";
 
     try {
 
@@ -466,8 +472,7 @@ if (deleteButton) {
 
       let deletedCount = 0;
 
-      // Firestore supports a maximum of 500 writes per batch.
-      // Use 400 to stay safely below the limit.
+      // Batch deletion: maximum 400 operations per batch.
 
       for (
         let i = 0;
@@ -490,16 +495,12 @@ if (deleteButton) {
 
         deletedCount += chunk.length;
 
-        if (message) {
-          message.textContent =
-            `Deleting data... ${deletedCount}/${documentsToDelete.length} records processed.`;
-        }
+        message.textContent =
+          `Deleting data... ${deletedCount}/${documentsToDelete.length} records processed.`;
       }
 
-      if (message) {
-        message.textContent =
-          `Successfully deleted ${participantsSnapshot.size} participants and reset their ID counters.`;
-      }
+      message.textContent =
+        `Successfully deleted ${participantsSnapshot.size} participants and reset their ID counters.`;
 
       alert(
         "Participant data has been deleted successfully.\n\n" +
@@ -510,11 +511,8 @@ if (deleteButton) {
 
       console.error("Participant deletion error:", error);
 
-      if (message) {
-        message.textContent =
-          "Deletion failed: " + error.message +
-          ". Check Firestore permissions and verify remaining records.";
-      }
+      message.textContent =
+        `Deletion failed: ${error.message}. Check Firestore permissions.`;
 
     } finally {
 
@@ -526,17 +524,18 @@ if (deleteButton) {
 
 } else {
   console.warn(
-    "Delete button not found. Check admin.html for deleteAllParticipantsBtn."
+    "Delete button not found in admin.html."
   );
 }
 
-// ===============================
-// INITIALIZE
-// ===============================
+// =====================================
+// INITIALIZE APPLICATION
+// =====================================
 
 loadSettings().catch(error => {
+
   console.error("Settings loading error:", error);
 
   $("settingsMessage").textContent =
-    "Could not load settings. Check Firestore connection.";
+    `Could not load settings: ${error.message}`;
 });
