@@ -1,5 +1,5 @@
-import { db } from "./firebase.js";
 
+import { db } from "./firebase.js";
 import {
   collection,
   getDocs,
@@ -9,631 +9,283 @@ import {
   updateDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const fixtureContainer =
-  document.getElementById(
-    "fixtureContainer"
-  );
+const container = document.getElementById("fixtureContainer");
+const category = new URLSearchParams(location.search).get("category") || "";
 
-const params =
-  new URLSearchParams(
-    window.location.search
-  );
+const fixtureId = `kata_${category}`
+  .replaceAll("|", "_")
+  .replaceAll(" ", "");
 
-const category =
-  decodeURIComponent(
-    params.get("category")
-  );
+const fixtureRef = doc(db, "kataFixtures", fixtureId);
 
-// =====================
-// SHUFFLE
-// =====================
+let players = [];
+let bouts = [];
+let isLocked = false;
 
-function shuffle(array) {
-
-  const arr =
-    [...array];
-
-  for (
-    let i =
-      arr.length - 1;
-    i > 0;
-    i--
-  ) {
-
-    const j =
-      Math.floor(
-        Math.random()
-        * (i + 1)
-      );
-
-    [
-      arr[i],
-      arr[j]
-    ] = [
-      arr[j],
-      arr[i]
-    ];
-  }
-
-  return arr;
+function esc(value = "") {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[char]));
 }
 
-// =====================
-// SMART PAIRING
-// =====================
+function smartPair(list) {
+  const remaining = [...list];
+  const result = [];
 
-function smartPair(
-  players
-) {
+  while (remaining.length) {
+    const aka = remaining.shift();
 
-  const shuffled =
-    shuffle(players);
-
-  const result =
-    [];
-
-  const used =
-    new Set();
-
-  for (
-    let i = 0;
-    i <
-    shuffled.length;
-    i++
-  ) {
-
-    if (
-      used.has(i)
-    ) continue;
-
-    let found =
-      -1;
-
-    for (
-      let j = i + 1;
-      j <
-      shuffled.length;
-      j++
-    ) {
-
-      if (
-        used.has(j)
-      ) continue;
-
-      const sameCoach =
-        shuffled[i]
-          .coach ===
-        shuffled[j]
-          .coach;
-
-      const sameAcademy =
-        shuffled[i]
-          .academy ===
-        shuffled[j]
-          .academy;
-
-      if (
-        !sameCoach &&
-        !sameAcademy
-      ) {
-
-        found = j;
-        break;
-      }
+    if (!remaining.length) {
+      result.push({ aka, ao: null });
+      break;
     }
 
-    used.add(i);
+    let index = remaining.findIndex(
+      p => p.coach !== aka.coach && p.academy !== aka.academy
+    );
 
-    if (
-      found !== -1
-    ) {
+    if (index === -1) index = 0;
 
-      used.add(found);
-
-      result.push({
-        aka:
-          shuffled[i],
-
-        ao:
-          shuffled[
-            found
-          ]
-      });
-
-    } else {
-
-      result.push({
-        aka:
-          shuffled[i],
-
-        ao:
-          null
-      });
-    }
+    result.push({
+      aka,
+      ao: remaining.splice(index, 1)[0]
+    });
   }
 
   return result;
 }
 
-// =====================
-// LOAD
-// =====================
+function render() {
+  let html = `
+    <div class="stat-card">
+      <h2>${esc(category)}</h2>
 
-async function
-loadFixture() {
+      <p>Eligible checked-in players: ${players.length}</p>
 
+      <p>Status: ${isLocked ? "🔒 Locked" : "🔓 Unlocked"}</p>
+  `;
+
+  bouts.forEach((bout, index) => {
+    html += `
+      <div class="fixture-card"
+        style="background:#111827;padding:15px;border-radius:14px;
+        margin-bottom:15px;border:1px solid #374151">
+
+        <h3>Match ${index + 1}</h3>
+
+        <label>🔴 AKA</label>
+
+        <select id="aka-${index}" ${isLocked ? "disabled" : ""}>
+          <option value="">Select Player</option>
+
+          ${players.map(p => `
+            <option value="${esc(p.id)}"
+              ${p.id === bout.aka?.id ? "selected" : ""}>
+              ${esc(p.name)} — ${esc(p.academy || "No academy")}
+            </option>
+          `).join("")}
+        </select>
+
+        <br><br>
+
+        <label>🔵 AO</label>
+
+        <select id="ao-${index}" ${isLocked ? "disabled" : ""}>
+          <option value="BYE" ${!bout.ao ? "selected" : ""}>
+            BYE
+          </option>
+
+          ${players.map(p => `
+            <option value="${esc(p.id)}"
+              ${p.id === bout.ao?.id ? "selected" : ""}>
+              ${esc(p.name)} — ${esc(p.academy || "No academy")}
+            </option>
+          `).join("")}
+        </select>
+      </div>
+    `;
+  });
+
+  html += `
+    </div>
+
+    <button id="saveBtn" ${isLocked ? "disabled" : ""}>
+      💾 Save Pairings
+    </button>
+
+    <br><br>
+
+    <button id="lockBtn">
+      ${isLocked ? "🔓 Unlock Fixture" : "🔒 Lock Fixture"}
+    </button>
+
+    <br><br>
+
+    <button id="rebuildBtn" ${isLocked ? "disabled" : ""}>
+      🔄 Rebuild Fixture
+    </button>
+  `;
+
+  container.innerHTML = html;
+
+  document.getElementById("saveBtn")
+    .addEventListener("click", savePairings);
+
+  document.getElementById("lockBtn")
+    .addEventListener("click", toggleLock);
+
+  document.getElementById("rebuildBtn")
+    .addEventListener("click", rebuild);
+}
+
+async function savePairings() {
   try {
+    const used = new Set();
 
-    const snapshot =
-      await getDocs(
-        collection(
-          db,
-          "participants"
-        )
-      );
+    const updated = bouts.map((bout, index) => {
+      const akaId = document.getElementById(`aka-${index}`).value;
+      const aoId = document.getElementById(`ao-${index}`).value;
 
-    const participants =
-      snapshot.docs.map(
-        doc => ({
-          id:
-            doc.id,
-          ...doc.data()
-        })
-      );
+      const aka = players.find(p => p.id === akaId) || null;
 
-    const players =
-      participants.filter(
-        player => {
+      const ao = aoId === "BYE"
+        ? null
+        : players.find(p => p.id === aoId) || null;
 
-          const group =
-            `${player.division} | ${player.gender} | Kata`;
+      if (!aka) {
+        throw new Error(`Select AKA for Match ${index + 1}.`);
+      }
 
-          return (
-            player.checkedIn &&
-            (
-              player.eventType ===
-                "Kata" ||
-
-              player.eventType ===
-                "Both"
-            ) &&
-            group ===
-              category
-          );
+      for (const player of [aka, ao].filter(Boolean)) {
+        if (used.has(player.id)) {
+          throw new Error(`${player.name} is assigned more than once.`);
         }
-      );
 
-    const fixtureId =
-      `kata_${category}`
-      .replaceAll(
-        "|",
-        "_"
-      )
-      .replaceAll(
-        " ",
-        ""
-      );
+        used.add(player.id);
+      }
 
-    const fixtureRef =
-      doc(
-        db,
-        "kataFixtures",
-        fixtureId
-      );
+      return { aka, ao };
+    });
 
-    const existing =
-      await getDoc(
-        fixtureRef
-      );
+    bouts = updated;
 
-    let bouts =
-      [];
-
-    let isLocked =
-      false;
-
-    if (
-      existing.exists()
-    ) {
-
-      const data =
-        existing
-        .data();
-
-      bouts =
-        data.bouts ||
-        [];
-
-      isLocked =
-        data.isLocked
-        || false;
-
-    } else {
-
-      bouts =
-        smartPair(
-          players
-        );
-
-      await setDoc(
-        fixtureRef,
-        {
-          category,
-          bouts,
-          isLocked:
-            false
-        }
-      );
-    }
-
-    renderAdmin(
+    await updateDoc(fixtureRef, {
       bouts,
-      players,
-      fixtureRef,
-      isLocked
-    );
+      updatedAt: new Date().toISOString()
+    });
 
-  } catch (
-    error
-  ) {
+    render();
+    alert("Kata pairings saved successfully.");
 
-    console.error(
-      error
-    );
-
-    fixtureContainer.innerHTML =
-      `
-      <h2>
-        Error Loading
-      </h2>
-      `;
+  } catch (error) {
+    alert(error.message);
   }
 }
 
-// =====================
-// RENDER
-// =====================
+async function toggleLock() {
+  try {
+    const newState = !isLocked;
 
-function renderAdmin(
-  bouts,
-  players,
-  fixtureRef,
-  isLocked
-) {
+    await updateDoc(fixtureRef, {
+      isLocked: newState
+    });
 
-  let html =
-    `
-    <div class="stat-card">
+    isLocked = newState;
+    render();
 
-    <h2>
-      ${category}
-    </h2>
-  `;
-
-  bouts.forEach(
-    (
-      bout,
-      index
-    ) => {
-
-      html += `
-      <div
-        class="fixture-card"
-        style="
-          background:#111827;
-          padding:15px;
-          border-radius:14px;
-          margin-bottom:15px;
-          border:1px solid #374151;
-        "
-      >
-
-      <h3>
-        Match
-        ${index + 1}
-      </h3>
-
-      <label>
-        🔴 AKA
-      </label>
-
-      <select
-        id="aka-${index}"
-        ${
-          isLocked
-          ? "disabled"
-          : ""
-        }
-      >
-        <option value="">
-          Select
-        </option>
-      `;
-
-      players.forEach(
-        player => {
-
-          html += `
-          <option
-            value="${player.name}"
-            ${
-              bout.aka?.name
-              ===
-              player.name
-              ? "selected"
-              : ""
-            }
-          >
-            ${player.name}
-          </option>
-          `;
-        }
-      );
-
-      html += `
-      </select>
-
-      <br><br>
-
-      <label>
-        🔵 AO
-      </label>
-
-      <select
-        id="ao-${index}"
-        ${
-          isLocked
-          ? "disabled"
-          : ""
-        }
-      >
-
-      <option
-        value="BYE"
-      >
-        🟡 BYE
-      </option>
-      `;
-
-      players.forEach(
-        player => {
-
-          html += `
-          <option
-            value="${player.name}"
-            ${
-              bout.ao?.name
-              ===
-              player.name
-              ? "selected"
-              : ""
-            }
-          >
-            ${player.name}
-          </option>
-          `;
-        }
-      );
-
-      html += `
-      </select>
-
-      </div>
-      `;
-    }
-  );
-
-  html += `
-  </div>
-
-  <button
-    id="lockBtn"
-  >
-    ${
-      isLocked
-      ? "🔒 Locked"
-      : "🔒 Lock Fixture"
-    }
-  </button>
-
-  <br><br>
-
-  <button
-    id="rebuildBtn"
-  >
-    🔄 Rebuild
-  </button>
-
-  <br><br>
-
-  <button
-    id="saveBtn"
-  >
-    💾 Save Changes
-  </button>
-  `;
-
-  fixtureContainer.innerHTML =
-    html;
-
-  // SAVE
-
-  document
-    .getElementById(
-      "saveBtn"
-    )
-    .onclick =
-    async () => {
-
-      const updated =
-        bouts.map(
-          (
-            bout,
-            index
-          ) => {
-
-            const aka =
-              players.find(
-                p =>
-                  p.name ===
-                  document
-                  .getElementById(
-                    `aka-${index}`
-                  )
-                  .value
-              );
-
-            const aoValue =
-              document
-              .getElementById(
-                `ao-${index}`
-              )
-              .value;
-
-            const ao =
-              aoValue ===
-              "BYE"
-              ? null
-              : players.find(
-                  p =>
-                    p.name ===
-                    aoValue
-                );
-
-            return {
-              aka,
-              ao
-            };
-          }
-        );
-
-      await updateDoc(
-        fixtureRef,
-        {
-          bouts:
-            updated
-        }
-      );
-
-      alert(
-        "Saved!"
-      );
-
-      location.reload();
-    };
-
-  // LOCK
-
-  document
-    .getElementById(
-      "lockBtn"
-    )
-    .onclick =
-    async () => {
-
-      await updateDoc(
-        fixtureRef,
-        {
-          isLocked:
-            !isLocked
-        }
-      );
-
-      location.reload();
-    };
-
-  // REBUILD
-
-  document
-  .getElementById(
-    "rebuildBtn"
-  )
-  .onclick =
-  async () => {
-
-    const yes =
-      confirm(
-        "Rebuild Fixture?"
-      );
-
-    if (!yes)
-      return;
-
-    try {
-
-      // Fresh fetch
-      const snapshot =
-        await getDocs(
-          collection(
-            db,
-            "participants"
-          )
-        );
-
-      const freshParticipants =
-        snapshot.docs.map(
-          doc => ({
-            id:
-              doc.id,
-            ...doc.data()
-          })
-        );
-
-      // Filter category again
-      const freshPlayers =
-        freshParticipants.filter(
-          player => {
-
-            const group =
-              `${player.division} | ${player.gender} | Kata`;
-
-            return (
-              player.checkedIn &&
-              (
-                player.eventType ===
-                  "Kata" ||
-
-                player.eventType ===
-                  "Both"
-              ) &&
-              group ===
-                category
-            );
-          }
-        );
-
-      const rebuilt =
-        smartPair(
-          freshPlayers
-        );
-
-      await updateDoc(
-        fixtureRef,
-        {
-          bouts:
-            rebuilt
-        }
-      );
-
-      alert(
-        "Fixture rebuilt!"
-      );
-
-      location.reload();
-
-    } catch (
-      error
-    ) {
-
-      console.error(
-        error
-      );
-
-      alert(
-        "Rebuild failed"
-      );
-    }
-  };
+  } catch (error) {
+    alert(error.message);
+  }
 }
 
-loadFixture();
+async function rebuild() {
+  const confirmed = confirm(
+    "Rebuild Kata fixture? Existing pairings will be replaced."
+  );
+
+  if (!confirmed) return;
+
+  try {
+    bouts = smartPair(players);
+    isLocked = false;
+
+    await updateDoc(fixtureRef, {
+      bouts,
+      isLocked: false,
+      updatedAt: new Date().toISOString()
+    });
+
+    render();
+    alert("Kata fixture rebuilt successfully.");
+
+  } catch (error) {
+    alert(`Rebuild failed: ${error.message}`);
+  }
+}
+
+async function init() {
+  if (!category) {
+    container.textContent = "Category missing.";
+    return;
+  }
+
+  try {
+    const snapshot = await getDocs(collection(db, "participants"));
+
+    players = snapshot.docs
+      .map(d => ({ id: d.id, ...d.data() }))
+      .filter(player =>
+        player.checkedIn === true &&
+        (player.eventType === "Kata" || player.eventType === "Both") &&
+        `${player.division} | ${player.gender} | Kata` === category
+      );
+
+    if (!players.length) {
+      container.innerHTML = `
+        <h2>No checked-in Kata players found.</h2>
+        <p>Mark attendance before generating the fixture.</p>
+      `;
+      return;
+    }
+
+    const existing = await getDoc(fixtureRef);
+
+    if (existing.exists()) {
+      const data = existing.data();
+
+      bouts = data.bouts || [];
+      isLocked = !!data.isLocked;
+
+      if (!bouts.length) {
+        bouts = smartPair(players);
+
+        await updateDoc(fixtureRef, {
+          bouts,
+          updatedAt: new Date().toISOString()
+        });
+      }
+
+    } else {
+      bouts = smartPair(players);
+
+      await setDoc(fixtureRef, {
+        category,
+        bouts,
+        isLocked: false,
+        createdAt: new Date().toISOString()
+      });
+    }
+
+    render();
+
+  } catch (error) {
+    console.error(error);
+    container.textContent = `Error loading Kata admin: ${error.message}`;
+  }
+}
+
+init();
