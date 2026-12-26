@@ -814,6 +814,74 @@ if (deleteButton) {
   });
 }
 
+ // =====================================
+ // MARK ALL PARTICIPANTS PRESENT
+ // =====================================
+
+const markAllPresentButton = $("markAllPresentBtn");
+
+if (markAllPresentButton) {
+  markAllPresentButton.addEventListener("click", async () => {
+    const message = $("markAllPresentMessage");
+
+    const confirmation = confirm(
+      "Are you sure you want to mark ALL registered participants as present?"
+    );
+
+    if (!confirmation) {
+      message.textContent = "Action cancelled.";
+      return;
+    }
+
+    markAllPresentButton.disabled = true;
+    markAllPresentButton.textContent = "Updating...";
+
+    try {
+      const snapshot = await getDocs(
+        collection(db, "participants")
+      );
+
+      if (snapshot.empty) {
+        message.textContent = "No participants found.";
+        return;
+      }
+
+      let updatedCount = 0;
+
+      for (let i = 0; i < snapshot.docs.length; i += 400) {
+        const batch = writeBatch(db);
+        const chunk = snapshot.docs.slice(i, i + 400);
+
+        chunk.forEach(participant => {
+          batch.update(participant.ref, {
+            checkedIn: true,
+            checkInTime: new Date()
+          });
+        });
+
+        await batch.commit();
+        updatedCount += chunk.length;
+
+        message.textContent =
+          `Updating attendance: ${updatedCount}/${snapshot.size}`;
+      }
+
+      message.textContent =
+        `Successfully marked ${updatedCount} participants present.`;
+
+    } catch (error) {
+      console.error("Mark all present error:", error);
+
+      message.textContent =
+        `Update failed: ${error.message}`;
+
+    } finally {
+      markAllPresentButton.disabled = false;
+      markAllPresentButton.textContent = "Mark All Present";
+    }
+  });
+}
+
 // =====================================
 // INITIALIZE
 // =====================================
