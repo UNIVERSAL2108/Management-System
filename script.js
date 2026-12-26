@@ -115,6 +115,7 @@ function generateId(prefix, number) {
 
 function updatePreview() {
   const prefix = cleanPrefix($("idPrefix").value) || "SMA";
+
   const number = Math.max(
     1,
     Number($("startingNumber").value) || 1
@@ -153,8 +154,10 @@ $("startingNumber").addEventListener("input", updatePreview);
 
 $("saveSettingsBtn").addEventListener("click", async () => {
   const championshipName = $("championshipName").value.trim();
+
   const cardSubtitle =
     $("cardSubtitle").value.trim() || "Official Participant Pass";
+
   const idPrefix = cleanPrefix($("idPrefix").value);
   const startingNumber = Number($("startingNumber").value);
 
@@ -193,6 +196,7 @@ $("saveSettingsBtn").addEventListener("click", async () => {
 
   } catch (error) {
     console.error(error);
+
     $("settingsMessage").textContent =
       `Settings save failed: ${error.message}`;
   }
@@ -211,6 +215,7 @@ async function reserveParticipantIds(count, prefix, startingNumber) {
 
   participantsSnapshot.forEach(item => {
     const id = String(item.data().participantId || "");
+
     const match = id.match(
       new RegExp(`^${prefix}-(\\d+)$`, "i")
     );
@@ -265,6 +270,32 @@ async function reserveParticipantIds(count, prefix, startingNumber) {
 }
 
 // =====================================
+// NORMALIZE INPUT VALUES
+// =====================================
+
+function normalizeGender(value) {
+  const gender = String(value || "").trim().toLowerCase();
+
+  if (gender === "male" || gender === "m") return "Male";
+  if (gender === "female" || gender === "f") return "Female";
+
+  return "";
+}
+
+function normalizeEventType(value) {
+  const event = String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "");
+
+  if (event === "kata") return "Kata";
+  if (event === "kumite") return "Kumite";
+  if (event === "both") return "Both";
+
+  return "";
+}
+
+// =====================================
 // MANUAL REGISTRATION
 // =====================================
 
@@ -274,8 +305,8 @@ $("addBtn").addEventListener("click", async () => {
   const weight = Number($("weight").value);
   const coach = $("coach").value.trim();
   const academy = $("academy").value.trim();
-  const gender = $("gender").value;
-  const eventType = $("eventType").value;
+  const gender = normalizeGender($("gender").value);
+  const eventType = normalizeEventType($("eventType").value);
 
   if (
     !name ||
@@ -347,6 +378,7 @@ $("addBtn").addEventListener("click", async () => {
 
   } catch (error) {
     console.error(error);
+
     $("registrationMessage").textContent =
       `Registration failed: ${error.message}`;
 
@@ -400,7 +432,13 @@ function participantSignature(person) {
     person.academy,
     person.gender,
     person.eventType
-  ].map(value => String(value).trim().toLowerCase()).join("|");
+  ].map(value => String(value ?? "").trim().toLowerCase()).join("|");
+}
+
+function isEmptyRow(row) {
+  return Object.values(row).every(
+    value => String(value ?? "").trim() === ""
+  );
 }
 
 // =====================================
@@ -410,57 +448,76 @@ function participantSignature(person) {
 function validateImportRows(rawRows) {
   const seen = new Set();
 
-  return rawRows.map((row, index) => {
-    const person = {
-      name: String(getField(row, ["Name", "Player Name"])).trim(),
-      age: Number(getField(row, ["Age"])),
-      weight: Number(getField(row, ["Weight", "Weight (kg)", "Weight Kg"])),
-      coach: String(getField(row, ["Coach", "Coach Name"])).trim(),
-      academy: String(getField(row, ["Academy", "Academy Name"])).trim(),
-      gender: String(getField(row, ["Gender"])).trim(),
-      eventType: String(getField(row, ["Event Type", "Event", "Events"])).trim()
-    };
+  return rawRows
+    .filter(row => !isEmptyRow(row))
+    .map((row, index) => {
+      const person = {
+        name: String(
+          getField(row, ["Name", "Player Name"])
+        ).trim(),
 
-    const errors = [];
+        age: Number(getField(row, ["Age"])),
 
-    if (!person.name) errors.push("Missing name");
+        weight: Number(
+          getField(row, ["Weight", "Weight (kg)", "Weight Kg"])
+        ),
 
-    if (!Number.isInteger(person.age) || person.age < 1) {
-      errors.push("Invalid age");
-    }
+        coach: String(
+          getField(row, ["Coach", "Coach Name"])
+        ).trim(),
 
-    if (!Number.isFinite(person.weight) || person.weight <= 0) {
-      errors.push("Invalid weight");
-    }
+        academy: String(
+          getField(row, ["Academy", "Academy Name"])
+        ).trim(),
 
-    if (!person.coach) errors.push("Missing coach");
-    if (!person.academy) errors.push("Missing academy");
+        gender: normalizeGender(
+          getField(row, ["Gender"])
+        ),
 
-    if (!["Male", "Female"].includes(person.gender)) {
-      errors.push("Gender must be Male or Female");
-    }
+        eventType: normalizeEventType(
+          getField(row, ["Event Type", "Event", "Events"])
+        )
+      };
 
-    if (!["Kata", "Kumite", "Both"].includes(person.eventType)) {
-      errors.push("Event Type must be Kata, Kumite or Both");
-    }
+      const errors = [];
 
-    const signature = participantSignature(person);
+      if (!person.name) errors.push("Missing name");
 
-    if (!errors.length && seen.has(signature)) {
-      errors.push("Duplicate row in uploaded file");
-    }
+      if (!Number.isInteger(person.age) || person.age < 1) {
+        errors.push("Invalid age");
+      }
 
-    if (!errors.length) {
-      seen.add(signature);
-    }
+      if (!Number.isFinite(person.weight) || person.weight <= 0) {
+        errors.push("Invalid weight");
+      }
 
-    return {
-      ...person,
-      sourceRow: index + 2,
-      errors,
-      valid: errors.length === 0
-    };
-  });
+      if (!person.coach) errors.push("Missing coach");
+      if (!person.academy) errors.push("Missing academy");
+
+      if (!person.gender) {
+        errors.push("Gender must be Male or Female");
+      }
+
+      if (!person.eventType) {
+        errors.push("Event Type must be Kata, Kumite or Both");
+      }
+
+      const signature = participantSignature(person);
+
+      if (!errors.length && seen.has(signature)) {
+        errors.push("Duplicate row in uploaded file");
+      }
+
+      if (!errors.length) {
+        seen.add(signature);
+      }
+
+      return {
+        ...person,
+        errors,
+        valid: errors.length === 0
+      };
+    });
 }
 
 // =====================================
@@ -525,22 +582,22 @@ $("previewImportBtn").addEventListener("click", async () => {
     $("importSummary").textContent =
       `Total rows: ${importRows.length} | Valid: ${validCount} | Invalid: ${invalidCount}`;
 
-    const previewRows = importRows.slice(0, 30);
-
-    $("importPreviewBody").innerHTML = previewRows.map(row => `
-      <tr>
-        <td style="padding:8px;">${escapeHTML(row.name)}</td>
-        <td style="padding:8px;">${escapeHTML(row.age)}</td>
-        <td style="padding:8px;">${escapeHTML(row.weight)}</td>
-        <td style="padding:8px;">${escapeHTML(row.coach)}</td>
-        <td style="padding:8px;">${escapeHTML(row.academy)}</td>
-        <td style="padding:8px;">${escapeHTML(row.gender)}</td>
-        <td style="padding:8px;">${escapeHTML(row.eventType)}</td>
-        <td style="padding:8px; color:${row.valid ? "green" : "red"};">
-          ${row.valid ? "Valid" : escapeHTML(row.errors.join(", "))}
-        </td>
-      </tr>
-    `).join("");
+    $("importPreviewBody").innerHTML = importRows
+      .slice(0, 30)
+      .map(row => `
+        <tr>
+          <td style="padding:8px;">${escapeHTML(row.name)}</td>
+          <td style="padding:8px;">${escapeHTML(row.age)}</td>
+          <td style="padding:8px;">${escapeHTML(row.weight)}</td>
+          <td style="padding:8px;">${escapeHTML(row.coach)}</td>
+          <td style="padding:8px;">${escapeHTML(row.academy)}</td>
+          <td style="padding:8px;">${escapeHTML(row.gender)}</td>
+          <td style="padding:8px;">${escapeHTML(row.eventType)}</td>
+          <td style="padding:8px; color:${row.valid ? "green" : "red"};">
+            ${row.valid ? "Valid" : escapeHTML(row.errors.join(", "))}
+          </td>
+        </tr>
+      `).join("");
 
     $("importWarning").textContent =
       importRows.length > 30
@@ -555,6 +612,7 @@ $("previewImportBtn").addEventListener("click", async () => {
 
   } catch (error) {
     console.error("File preview error:", error);
+
     $("importMessage").textContent =
       `Could not read file: ${error.message}`;
 
@@ -564,16 +622,31 @@ $("previewImportBtn").addEventListener("click", async () => {
   }
 });
 
+// Clear old preview when another file is selected
+$("participantFile").addEventListener("change", () => {
+  importRows = [];
+
+  $("importPreview").hidden = true;
+  $("importParticipantsBtn").disabled = true;
+  $("importSummary").textContent = "";
+  $("importWarning").textContent = "";
+  $("importProgress").textContent = "";
+  $("importMessage").textContent =
+    "New file selected. Click Preview File.";
+});
+
 // =====================================
 // IMPORT PARTICIPANTS
 // =====================================
 
 $("importParticipantsBtn").addEventListener("click", async () => {
   const button = $("importParticipantsBtn");
+
   const validRows = importRows.filter(row => row.valid);
 
   if (!validRows.length) {
-    $("importProgress").textContent = "No valid participants to import.";
+    $("importProgress").textContent =
+      "No valid participants to import.";
     return;
   }
 
@@ -657,7 +730,10 @@ $("importParticipantsBtn").addEventListener("click", async () => {
 
       chunk.forEach((person, chunkIndex) => {
         const participantId = participantIds[i + chunkIndex];
-        const participantRef = doc(collection(db, "participants"));
+
+        const participantRef = doc(
+          collection(db, "participants")
+        );
 
         batch.set(participantRef, {
           participantId,
@@ -677,7 +753,8 @@ $("importParticipantsBtn").addEventListener("click", async () => {
             person.weight
           ),
 
-          kataCategory: `${getDivision(person.age)} ${person.gender} Kata`,
+          kataCategory:
+            `${getDivision(person.age)} ${person.gender} Kata`,
 
           checkedIn: false,
           checkInTime: null,
@@ -694,7 +771,9 @@ $("importParticipantsBtn").addEventListener("click", async () => {
     }
 
     $("importProgress").textContent =
-      `SUCCESS: ${importedCount} participants imported. ${skippedCount} matching records skipped. ${importRows.length - validRows.length} invalid rows excluded.`;
+      `SUCCESS: ${importedCount} participants imported. ` +
+      `${skippedCount} matching records skipped. ` +
+      `${importRows.length - validRows.length} invalid rows excluded.`;
 
     $("importMessage").textContent =
       "Bulk import completed successfully.";
@@ -731,8 +810,10 @@ $("importParticipantsBtn").addEventListener("click", async () => {
 
 $("cancelImportBtn").addEventListener("click", () => {
   importRows = [];
+
   $("participantFile").value = "";
   $("importPreview").hidden = true;
+  $("importParticipantsBtn").disabled = true;
   $("importProgress").textContent = "";
   $("importMessage").textContent = "Import cancelled.";
 });
@@ -777,6 +858,7 @@ if (deleteButton) {
 
       const references = [
         ...participantsSnapshot.docs.map(item => item.ref),
+
         ...countersSnapshot.docs
           .filter(item => item.id.startsWith("participantIds_"))
           .map(item => item.ref)
@@ -804,6 +886,7 @@ if (deleteButton) {
 
     } catch (error) {
       console.error(error);
+
       message.textContent =
         `Deletion failed: ${error.message}`;
 
@@ -814,9 +897,9 @@ if (deleteButton) {
   });
 }
 
- // =====================================
- // MARK ALL PARTICIPANTS PRESENT
- // =====================================
+// =====================================
+// MARK ALL PARTICIPANTS PRESENT
+// =====================================
 
 const markAllPresentButton = $("markAllPresentBtn");
 
@@ -825,7 +908,8 @@ if (markAllPresentButton) {
     const message = $("markAllPresentMessage");
 
     const confirmation = confirm(
-      "Are you sure you want to mark ALL registered participants as present?"
+      "Are you sure you want to mark ALL registered participants as present?\n\n" +
+      "Participants already marked present will keep their original check-in time."
     );
 
     if (!confirmation) {
@@ -846,28 +930,42 @@ if (markAllPresentButton) {
         return;
       }
 
+      // Only update participants who are not already checked in.
+      const absentParticipants = snapshot.docs.filter(
+        participant => participant.data().checkedIn !== true
+      );
+
+      if (!absentParticipants.length) {
+        message.textContent =
+          "All participants are already marked present.";
+        return;
+      }
+
       let updatedCount = 0;
 
-      for (let i = 0; i < snapshot.docs.length; i += 400) {
+      for (let i = 0; i < absentParticipants.length; i += 400) {
         const batch = writeBatch(db);
-        const chunk = snapshot.docs.slice(i, i + 400);
+
+        const chunk = absentParticipants.slice(i, i + 400);
+        const checkInTime = new Date();
 
         chunk.forEach(participant => {
           batch.update(participant.ref, {
             checkedIn: true,
-            checkInTime: new Date()
+            checkInTime
           });
         });
 
         await batch.commit();
+
         updatedCount += chunk.length;
 
         message.textContent =
-          `Updating attendance: ${updatedCount}/${snapshot.size}`;
+          `Updating attendance: ${updatedCount}/${absentParticipants.length}`;
       }
 
       message.textContent =
-        `Successfully marked ${updatedCount} participants present.`;
+        `Successfully marked ${updatedCount} additional participants present.`;
 
     } catch (error) {
       console.error("Mark all present error:", error);
