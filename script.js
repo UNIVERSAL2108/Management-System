@@ -1,13 +1,4 @@
-import {
-  collection,
-  addDoc,
-  getDocs,
-  doc,
-  getDoc,
-  setDoc,
-  runTransaction,
-  writeBatch
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
 import { db } from "./firebase.js";
 
 import {
@@ -17,7 +8,8 @@ import {
   doc,
   getDoc,
   setDoc,
-  runTransaction
+  runTransaction,
+  writeBatch
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const $ = id => document.getElementById(id);
@@ -210,7 +202,7 @@ $("saveSettingsBtn").addEventListener("click", async () => {
     updatePreview();
 
   } catch (error) {
-    console.error(error);
+    console.error("Settings save error:", error);
 
     $("settingsMessage").textContent =
       "Unable to save settings. Check Firestore permissions.";
@@ -218,7 +210,7 @@ $("saveSettingsBtn").addEventListener("click", async () => {
 });
 
 // ===============================
-// SAFE SEQUENTIAL ID GENERATION
+// SEQUENTIAL PARTICIPANT ID
 // ===============================
 
 async function generateParticipantId(prefix, startingNumber) {
@@ -227,12 +219,12 @@ async function generateParticipantId(prefix, startingNumber) {
     collection(db, "participants")
   );
 
-  // Find the highest existing number for this prefix.
-  // This also handles migration from the old SMA-001 format.
   let highestExisting = 0;
 
   participantsSnapshot.forEach(document => {
-    const id = String(document.data().participantId || "");
+    const id = String(
+      document.data().participantId || ""
+    );
 
     const match = id.match(
       new RegExp(`^${prefix}-(\\d+)$`, "i")
@@ -326,7 +318,6 @@ $("addBtn").addEventListener("click", async () => {
 
   try {
 
-    // Always fetch the latest saved configuration.
     const settingsSnapshot = await getDoc(
       doc(db, "appSettings", "championship")
     );
@@ -409,6 +400,137 @@ $("addBtn").addEventListener("click", async () => {
 });
 
 // ===============================
+// DELETE ALL PARTICIPANT DATA
+// ===============================
+
+const deleteButton = $("deleteAllParticipantsBtn");
+
+if (deleteButton) {
+
+  deleteButton.addEventListener("click", async () => {
+
+    const message = $("deleteDataMessage");
+
+    const confirmation = prompt(
+      "WARNING: This will permanently delete ALL participant records.\n\n" +
+      "Championship settings will remain unchanged.\n\n" +
+      "Type DELETE ALL PARTICIPANTS to continue:"
+    );
+
+    if (confirmation !== "DELETE ALL PARTICIPANTS") {
+      if (message) {
+        message.textContent =
+          "Deletion cancelled. No data was changed.";
+      }
+      return;
+    }
+
+    const finalConfirmation = confirm(
+      "FINAL WARNING:\n\n" +
+      "Are you absolutely sure you want to delete every participant record?"
+    );
+
+    if (!finalConfirmation) {
+      if (message) {
+        message.textContent = "Deletion cancelled.";
+      }
+      return;
+    }
+
+    deleteButton.disabled = true;
+    deleteButton.textContent = "Deleting...";
+
+    if (message) {
+      message.textContent = "Reading participant records...";
+    }
+
+    try {
+
+      const participantsSnapshot = await getDocs(
+        collection(db, "participants")
+      );
+
+      const countersSnapshot = await getDocs(
+        collection(db, "counters")
+      );
+
+      const documentsToDelete = [
+        ...participantsSnapshot.docs.map(item => item.ref),
+
+        ...countersSnapshot.docs
+          .filter(item =>
+            item.id.startsWith("participantIds_")
+          )
+          .map(item => item.ref)
+      ];
+
+      let deletedCount = 0;
+
+      // Firestore supports a maximum of 500 writes per batch.
+      // Use 400 to stay safely below the limit.
+
+      for (
+        let i = 0;
+        i < documentsToDelete.length;
+        i += 400
+      ) {
+
+        const batch = writeBatch(db);
+
+        const chunk = documentsToDelete.slice(
+          i,
+          i + 400
+        );
+
+        chunk.forEach(reference => {
+          batch.delete(reference);
+        });
+
+        await batch.commit();
+
+        deletedCount += chunk.length;
+
+        if (message) {
+          message.textContent =
+            `Deleting data... ${deletedCount}/${documentsToDelete.length} records processed.`;
+        }
+      }
+
+      if (message) {
+        message.textContent =
+          `Successfully deleted ${participantsSnapshot.size} participants and reset their ID counters.`;
+      }
+
+      alert(
+        "Participant data has been deleted successfully.\n\n" +
+        "Championship settings have been preserved."
+      );
+
+    } catch (error) {
+
+      console.error("Participant deletion error:", error);
+
+      if (message) {
+        message.textContent =
+          "Deletion failed: " + error.message +
+          ". Check Firestore permissions and verify remaining records.";
+      }
+
+    } finally {
+
+      deleteButton.disabled = false;
+      deleteButton.textContent =
+        "Delete All Participant Data";
+    }
+  });
+
+} else {
+  console.warn(
+    "Delete button not found. Check admin.html for deleteAllParticipantsBtn."
+  );
+}
+
+// ===============================
 // INITIALIZE
 // ===============================
 
@@ -417,97 +539,4 @@ loadSettings().catch(error => {
 
   $("settingsMessage").textContent =
     "Could not load settings. Check Firestore connection.";
-  
-}
-// ===============================
-// DELETE ALL PARTICIPANT DATA
-// ===============================
-
-$("deleteAllParticipantsBtn").addEventListener("click", async () => {
-  const button = $("deleteAllParticipantsBtn");
-  const message = $("deleteDataMessage");
-
-  const confirmation = prompt(
-    "WARNING: This will permanently delete ALL participant records.\n\n" +
-    "Championship settings will remain unchanged.\n\n" +
-    "Type DELETE ALL PARTICIPANTS to continue:"
-  );
-
-  if (confirmation !== "DELETE ALL PARTICIPANTS") {
-    message.textContent = "Deletion cancelled. No data was changed.";
-    return;
-  }
-
-  const finalConfirmation = confirm(
-    "FINAL WARNING:\n\n" +
-    "Are you absolutely sure you want to delete every participant record?"
-  );
-
-  if (!finalConfirmation) {
-    message.textContent = "Deletion cancelled.";
-    return;
-  }
-
-  button.disabled = true;
-  button.textContent = "Deleting...";
-  message.textContent = "Reading participant records...";
-
-  try {
-    const participantsSnapshot = await getDocs(
-      collection(db, "participants")
-    );
-
-    const countersSnapshot = await getDocs(
-      collection(db, "counters")
-    );
-
-    const documentsToDelete = [
-      ...participantsSnapshot.docs.map(item => item.ref),
-
-      ...countersSnapshot.docs
-        .filter(item => item.id.startsWith("participantIds_"))
-        .map(item => item.ref)
-    ];
-
-    let deletedCount = 0;
-
-    // Firestore batches support a maximum of 500 writes.
-    // Use 400 to stay safely below the limit.
-    for (let i = 0; i < documentsToDelete.length; i += 400) {
-      const batch = writeBatch(db);
-
-      const chunk = documentsToDelete.slice(i, i + 400);
-
-      chunk.forEach(reference => {
-        batch.delete(reference);
-      });
-
-      await batch.commit();
-
-      deletedCount += chunk.length;
-
-      message.textContent =
-        `Deleting data... ${deletedCount}/${documentsToDelete.length} records processed.`;
-    }
-
-    message.textContent =
-      `Successfully deleted ${participantsSnapshot.size} participants and reset their ID counters.`;
-
-    alert(
-      "Participant data has been deleted successfully.\n" +
-      "Championship settings have been preserved."
-    );
-
-  } catch (error) {
-    console.error("Participant deletion error:", error);
-
-    message.textContent =
-      "Deletion failed: " + error.message +
-      ". Check Firestore permissions and verify the remaining records.";
-
-  } finally {
-    button.disabled = false;
-    button.textContent = "Delete All Participant Data";
-  }
 });
-);
